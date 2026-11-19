@@ -710,6 +710,16 @@ const otherPages: FinderEntry[] = [
     keywordsMr: ["पुरवठादार", "जीएसटी", "बिल"],
   },
   {
+    id: "page.kits",
+    kind: "page",
+    title: { en: "School kits", mr: "शालेय संच" },
+    hint: { en: "Catalog", mr: "उत्पादने" },
+    href: "/admin/kits",
+    permission: "catalog:write",
+    keywords: ["kits", "school kit", "school list", "book list", "class kit", "publish kit", "school year"],
+    keywordsMr: ["संच", "शाळा", "यादी"],
+  },
+  {
     id: "page.shop",
     kind: "page",
     title: { en: "View the shop", mr: "दुकान पाहा" },

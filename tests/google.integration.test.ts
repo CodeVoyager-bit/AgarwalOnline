@@ -10,6 +10,8 @@ import { absorbBlocker, absorbGoogleAccount } from "../src/lib/auth/merge";
 import { sendEmail } from "../src/lib/email/send";
 import { createEmailVerificationToken } from "better-auth/api";
 import { AuditLog } from "../src/lib/db/models";
+import { WishlistItem } from "../src/lib/engagement/models";
+import { ShoppingList } from "../src/lib/lists/models";
 
 const uri = process.env.TEST_MONGODB_URI;
 const origin = "http://127.0.0.1:3000";
@@ -155,11 +157,22 @@ describe.skipIf(!uri)("Google sign-in keeps a customer's data", () => {
     expect(fresh).not.toBe(shopper);
     expect(await ordersOf(fresh)).toBe(0);
     await CartLine.collection.insertOne({ customerId: new mongoose.Types.ObjectId(fresh), variantId: new mongoose.Types.ObjectId(), quantity: 2, createdAt: new Date(), updatedAt: new Date() });
+    // saved items and a board come along too: one heart used to block the whole merge
+    const [pen, book] = [new mongoose.Types.ObjectId(), new mongoose.Types.ObjectId()];
+    await WishlistItem.create([
+      { customerId: fresh, productId: pen },
+      { customerId: fresh, productId: book },
+      { customerId: shopper, productId: pen },
+    ]);
+    const board = await ShoppingList.create({ ownerId: fresh, name: "Diwali", kind: "board", shareToken: "b".repeat(24), inviteToken: "i".repeat(24) });
 
     expect(await absorbBlocker(fresh, shopper)).toBeNull();
     await absorbGoogleAccount(fresh, shopper);
     expect(await User.exists({ _id: fresh })).toBeNull();
     expect(await CartLine.countDocuments({ customerId: new mongoose.Types.ObjectId(shopper) })).toBe(1);
+    expect((await WishlistItem.find({ customerId: shopper }).lean()).map((item) => String(item.productId)).sort()).toEqual([String(pen), String(book)].sort());
+    expect(await WishlistItem.countDocuments({ customerId: fresh })).toBe(0);
+    expect(String((await ShoppingList.findById(board._id))?.ownerId)).toBe(shopper);
 
     const again = await googleSignIn(google);
     expect(again.location).toBe("/auth/continue");

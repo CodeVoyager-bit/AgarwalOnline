@@ -126,7 +126,14 @@ async function asOwner(ownerId: string, update: object) {
 export async function removeAdult(ownerId: string, personInput: unknown) {
   const personId = objectId.parse(personInput);
   if (personId === ownerId) throw Error("You can’t remove yourself. Delete the family instead.");
-  await asOwner(ownerId, { $pull: { adults: personId } });
+  // only someone who was in the family hears about it: any other id used to get the notice too.
+  // Matched on membership, since every save stamps updatedAt and so always counts as a change.
+  await connectDB();
+  const removed = await Family.updateOne({ ownerId, adults: { $all: [ownerId, personId] } }, { $pull: { adults: personId } });
+  if (!removed.matchedCount) {
+    if (!(await Family.exists({ ownerId, adults: ownerId }))) throw Error("Only the family’s owner can do that.");
+    throw Error("This person isn’t in your family.");
+  }
   const family = await Family.findOne({ ownerId }).select("name");
   await notify({
     userId: personId,
@@ -146,11 +153,21 @@ export async function deleteFamily(ownerId: string) {
   if (!result.deletedCount) throw Error("Remove the other adults before deleting the family.");
 }
 
-/** Any adult adds or edits a child; saving confirms the class for this school year. */
+/**
+ * Any adult adds or edits a child; saving confirms the class for this school year, or keeps a later
+ * year the child was already moved up to: fixing the school's spelling after "Yes, Class 6 for
+ * 2027-28" used to put them back in 2026-27, with the wrong kit and the same question again.
+ */
 export async function saveChild(userId: string, input: unknown) {
   const { childId, ...child } = childInput.parse(input);
   await customer(userId);
-  const fields = { ...child, year: academicYear(new Date()) };
+  const now = academicYear(new Date());
+  const before = childId
+    ? (await Family.findOne({ adults: userId, "children._id": childId }).select("children"))?.children.find(
+        (c: { _id: unknown }) => String(c._id) === childId,
+      )
+    : undefined;
+  const fields = { ...child, year: before?.year > now ? before.year : now };
   const result = childId
     ? await Family.updateOne(
         { adults: userId, "children._id": childId },

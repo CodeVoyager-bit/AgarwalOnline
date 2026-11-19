@@ -7,6 +7,7 @@ import { notify } from "../engagement/service";
 import { ShoppingList } from "../lists/models";
 import { describeItems } from "../lists/service";
 import { CLASSES, Family, SCHOOL_COLLATION, SchoolKit, classLabel } from "./models";
+import { academicYear } from "./service";
 
 const year = z
   .string()
@@ -74,25 +75,43 @@ export async function setKitStatus(actorId: string, input: unknown) {
   await AuditLog.create({ actorId, action: "kit.publish", target: kitId });
   if (before.publishedAt) return 0;
   await SchoolKit.updateOne({ _id: kitId }, { $set: { publishedAt: new Date() } });
+  // Next year's kits come out in April or May, while every child is still in this year's class: the
+  // children moving up into this class count too, not only those already moved up (who were almost
+  // no one, so most parents were never told). Their family page then asks "going into Class 6?".
+  const index = CLASSES.indexOf(before.className);
+  const fromBelow = index > 0 ? { className: CLASSES[index - 1], year: previousYear(before.year) } : null;
+  const matches = (child: { school: string; className: string; year: string }) =>
+    sameSchool(child.school, before.school) &&
+    ((child.className === before.className && child.year === before.year) ||
+      (fromBelow !== null && child.className === fromBelow.className && child.year === fromBelow.year));
+  // what parents can buy: a withdrawn or hidden pack copied onto the kit isn't counted
+  const items = (await describeItems(before.items)).length;
   const families = await Family.find({
-    children: { $elemMatch: { school: before.school, className: before.className, year: before.year } },
+    children: {
+      $elemMatch: { school: before.school, $or: [{ className: before.className, year: before.year }, ...(fromBelow ? [fromBelow] : [])] },
+    },
   }).collation(SCHOOL_COLLATION);
-  let told = 0;
-  for (const family of families)
-    for (const child of family.children)
-      if (sameSchool(child.school, before.school) && child.className === before.className && child.year === before.year)
-        for (const adult of family.adults) {
-          await notify({
-            userId: adult,
-            type: "family",
-            title: `${child.name}’s ${classLabel(before.className)} kit is ready`,
-            body: `${before.school} · ${before.items.length} item${before.items.length === 1 ? "" : "s"}. Buy it in one tap.`,
-            href: "/account/family#kids",
-          });
-          told++;
-        }
-  return told;
+  const notes = families.flatMap((family) =>
+    family.children.filter(matches).flatMap((child: { name: string }) =>
+      family.adults.map((adult: unknown) => ({
+        userId: adult,
+        type: "family" as const,
+        title: `${child.name}’s ${classLabel(before.className)} kit for ${before.year} is ready`,
+        body: `${before.school} · ${items} item${items === 1 ? "" : "s"}. Buy it in one tap.`,
+        href: "/account/family#kids",
+      })),
+    ),
+  );
+  // all at once: one by one, a big school's list could outlast the request and leave the rest untold
+  const sent = await Promise.allSettled(notes.map((note) => notify(note)));
+  return sent.filter((result) => result.status === "fulfilled").length;
 }
+
+/** "2027-28" → "2026-27". */
+const previousYear = (value: string) => {
+  const start = Number(value.slice(0, 4)) - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+};
 
 /** Schools that have a published kit, for the school box on a child's form. */
 export async function kitSchools() {
@@ -110,9 +129,13 @@ export async function childKits(family: { children: KitChild[] }) {
     family.children.map(async (child) => {
       if (!child.school) return { childId: String(child._id), kit: null, next: null };
       const [kit, newer] = await Promise.all([
-        SchoolKit.findOne({ school: child.school, className: child.className, year: child.year, status: "published" }).collation(
-          SCHOOL_COLLATION,
-        ),
+        // a child still on last school year's class is not offered last year's list: once June has
+        // passed, "Buy the kit" for Class 5 2026-27 would be the wrong books for a child now in Class 6
+        child.year < academicYear(new Date())
+          ? null
+          : SchoolKit.findOne({ school: child.school, className: child.className, year: child.year, status: "published" }).collation(
+              SCHOOL_COLLATION,
+            ),
         SchoolKit.findOne({ school: child.school, status: "published", year: { $gt: child.year } })
           .sort({ year: 1 })
           .collation(SCHOOL_COLLATION)
@@ -124,6 +147,7 @@ export async function childKits(family: { children: KitChild[] }) {
         childId: String(child._id),
         kit: kit
           ? {
+              year: kit.year as string,
               lines: rows.length,
               // what Buy kit can actually put in the basket: no more than is in stock
               totalPaise: rows.reduce((sum, row) => sum + row.pricePaise * Math.min(row.quantity, Math.max(0, row.available)), 0),

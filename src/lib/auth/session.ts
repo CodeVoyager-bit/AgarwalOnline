@@ -30,9 +30,10 @@ export async function requirePermission(permission: Permission) {
   assertPermission(user.roles, permission);
   return user;
 }
-export async function requirePage(permission: Permission) {
+/** `then`: a page to come back to after signing in (one `returnPath` accepts), instead of the home page. */
+export async function requirePage(permission: Permission, then?: string) {
   const user = await currentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(then ? `/login?then=${encodeURIComponent(then)}` : "/login");
   if (!hasPermission(user.roles, permission))
     redirect("/forbidden");
   return user;

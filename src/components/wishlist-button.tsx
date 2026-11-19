@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { usePathname } from "next/navigation";
 import { Heart } from "lucide-react";
 import { wishlistAction } from "@/lib/engagement/actions";
 import { safeAction } from "./safe-action";
@@ -20,9 +21,14 @@ export function WishlistButton({
   mr?: boolean;
 }) {
   const [state, action, pending] = useActionState(toggleSaved, { saved });
+  // where a signed-out tap returns after signing in
+  const here = usePathname();
   return (
     <form action={action} className="wishlist-control">
       <input type="hidden" name="productId" value={productId} />
+      {/* what this tap asks for, so a stale heart can't remove what it means to save */}
+      <input type="hidden" name="want" value={state.saved ? "0" : "1"} />
+      <input type="hidden" name="then" value={here} />
       <button
         aria-label={
           mr

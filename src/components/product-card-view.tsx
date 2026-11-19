@@ -23,15 +23,20 @@ export function ProductCardView({
   locale = "en",
   saved,
   eager = false,
+  pack,
 }: {
   product: CardItem;
   locale?: "en" | "mr";
   saved: boolean;
   eager?: boolean;
+  /** Saved from the basket: the pack and how many they had. */
+  pack?: { id: string; quantity: number };
 }) {
   const isSaved = saved;
-  // the pack the card shows and adds: the first that can be bought now, else the first
-  const v = p.variants.find((pack) => pack.available > 0) ?? p.variants[0];
+  // a pack saved from the basket, while it can still be bought: the card shows it and Add puts that many back
+  const kept = pack && p.variants.find((option) => option.id === pack.id && option.available > 0);
+  // otherwise the pack the card shows and adds: the first that can be bought now, else the first
+  const v = kept || p.variants.find((option) => option.available > 0) || p.variants[0];
   const image = p.image ?? productImages[p.slug];
   const off = discountPercent(v.pricePaise, v.mrpPaise);
   const mr = locale === "mr";
@@ -68,8 +73,9 @@ export function ProductCardView({
         )}
         <ProviderLine provider={p.provider} mr={locale === "mr"} />
         <span className="pack">
+          {kept && pack.quantity > 1 && `${pack.quantity} × `}
           {v.label}
-          {p.variants.length > 1 && <b className="pack-options">{mr ? `${p.variants.length} पर्याय` : `${p.variants.length} options`}</b>}
+          {p.variants.length > 1 && !kept && <b className="pack-options">{mr ? `${p.variants.length} पर्याय` : `${p.variants.length} options`}</b>}
         </span>
       </Link>
       <div className="price-row">
@@ -77,7 +83,7 @@ export function ProductCardView({
           <strong>{formatPrice(v.pricePaise)}</strong>
           {off > 0 && <del>{formatPrice(v.mrpPaise)}</del>}
         </div>
-        {p.variants.length > 1 && v.available ? (
+        {p.variants.length > 1 && v.available && !kept ? (
           // several packs: ADD opens the list of them, each with its own price and stepper
           <ShareSheet
             label={mr ? `${name}: पॅक निवडा` : `Choose a pack of ${name}`}
@@ -107,7 +113,7 @@ export function ProductCardView({
             </ul>
           </ShareSheet>
         ) : (
-          <QuickAdd variantId={v.id} pricePaise={v.pricePaise} available={v.available} max={v.maxQuantity} name={name} mr={mr} />
+          <QuickAdd variantId={v.id} pricePaise={v.pricePaise} available={v.available} max={v.maxQuantity} name={name} mr={mr} start={kept ? pack.quantity : 1} />
         )}
       </div>
     </article>

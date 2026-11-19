@@ -28,8 +28,7 @@ import { ActionForm } from "@/components/action-form";
 import { profileAction } from "@/lib/profile/actions";
 import { Order } from "@/lib/commerce/models";
 import { WishlistItem, Notification } from "@/lib/engagement/models";
-import { Product, User } from "@/lib/db/models";
-import { shopperVisible } from "@/lib/catalog/visibility";
+import { User } from "@/lib/db/models";
 import { currentLocale } from "@/lib/i18n";
 import { customerStage } from "@/lib/display";
 import { dayLabel } from "@/lib/commerce/slots";
@@ -61,10 +60,11 @@ export default async function Account({
             .sort({ createdAt: -1 })
             .select("number orderStatus fulfilmentStatus deliveryStatus paymentMethod paymentStatus deliveryDate"),
           Order.countDocuments({ customerId: user.id }),
-          // only what the Saved page can show: products hidden since don't count
-          WishlistItem.find({ customerId: user.id })
-            .distinct("productId")
-            .then((ids) => Product.countDocuments({ _id: { $in: ids }, ...shopperVisible })),
+          // what the Saved page shows, from the same catalogue: a product hidden since, or with every pack hidden, doesn't count
+          Promise.all([WishlistItem.find({ customerId: user.id }).distinct("productId"), catalog()]).then(([ids, products]) => {
+            const saved = new Set(ids.map(String));
+            return products.filter((product) => saved.has(product.id)).length;
+          }),
           Notification.countDocuments({ userId: user.id, readAt: null }),
           // the latest few, so past orders are one tap away from the account page
           Order.find({ customerId: user.id })

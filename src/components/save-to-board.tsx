@@ -44,6 +44,8 @@ export function SaveToBoard({
       <p className="popover-title">{mr ? "येथे जतन करा…" : "Save to…"}</p>
       <form action={action} className="save-menu-rows">
         {common}
+        {/* the Saved row asks for a state, not a toggle: on a stale page it used to remove what it meant to save */}
+        <input type="hidden" name="want" value={saved ? "0" : "1"} />
         <button name="board" value="saved" aria-pressed={saved} disabled={pending}>
           <Heart size={18} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
           <span>{mr ? "जतन केलेले" : "Saved"}</span>
