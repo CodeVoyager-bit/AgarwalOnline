@@ -12,7 +12,6 @@ import {
 import {
   Order,
   CartLine,
-  DeliverySlot,
   InventoryReservation,
   InventoryMovement,
   OrderTimelineEvent,
@@ -37,7 +36,6 @@ describe.skipIf(!uri)("Packing what the shop actually has", () => {
     admin: string,
     rider: string,
     owner: string,
-    slotId: string,
     notebook: string,
     pen: string,
     glue: string;
@@ -62,7 +60,6 @@ describe.skipIf(!uri)("Packing what the shop actually has", () => {
       ProductVariant,
       Order,
       CartLine,
-      DeliverySlot,
       InventoryReservation,
       InventoryMovement,
       OrderTimelineEvent,
@@ -90,14 +87,6 @@ describe.skipIf(!uri)("Packing what the shop actually has", () => {
       { phone: "9000000285", name: "Old owner", roles: ["customer", "super-admin"], active: false },
     ]);
     [customer, admin, rider, owner] = users.map((u: { _id: unknown }) => String(u._id));
-    const slot = await DeliverySlot.create({
-      areaId: new mongoose.Types.ObjectId(),
-      date: "2099-01-01",
-      label: "4–7 PM",
-      capacity: 10,
-      reserved: 1,
-    });
-    slotId = String(slot._id);
     [notebook, pen, glue] = [1, 2, 3].map(() => String(new mongoose.Types.ObjectId()));
     // 3 of each are set aside for other customers, so freeing too much (or too little) would show
     await InventoryItem.create(
@@ -156,7 +145,6 @@ describe.skipIf(!uri)("Packing what the shop actually has", () => {
         { variantId: glue, name: "Glue stick", label: "15 g", quantity: 1, pricePaise: 3000, linePaise: 3000 },
       ],
       address: { name: "Customer", phone: "9000000281" },
-      slotId,
       deliveryDate: "2099-01-01",
       deliveryWindow: "4–7 PM",
       subtotalPaise: 25000,

@@ -28,7 +28,7 @@ function errorMessage(e: unknown) {
   // the codes the permission checks throw, said the way a customer would understand them
   if (message === "UNAUTHENTICATED") return "Please sign in again to continue.";
   if (message === "FORBIDDEN") return "Your account can’t do this. Please sign in with the right account.";
-  if (/^(Select|Cash|This|Your|Too many basket|A basket|Insufficient|Order exceeds)/.test(message))
+  if (/^(Select|Cash|This|Your|Too many basket|A basket|Insufficient|Order exceeds|Delivery is closed)/.test(message))
     return message;
   // the customer sees a plain sentence; the real cause goes to the server log
   log("error", "commerce.unexpected-error", { error: e });
@@ -90,23 +90,20 @@ export async function addressAction(
         phone: z.string().regex(/^[6-9]\d{9}$/),
         line: z.string().trim().min(8).max(250),
         pin: z.string().regex(/^\d{6}$/),
-        areaId: objectId,
         instructions: z.string().max(300),
         isDefault: z.boolean().optional(),
       })
       .parse({ ...Object.fromEntries(form), isDefault: form.get("isDefault") === "on" });
-    const area = await ServiceArea.findOne({
-      _id: data.areaId,
-      enabled: true,
-      pincodes: data.pin,
-    });
-    if (!area)
-      throw Error("This PIN code is not enabled for the selected area.");
+    // the form asks for a PIN code only (a dropdown of the ones we deliver to); the PIN says which area,
+    // since each PIN belongs to one area (pinCodeAction and serviceAreaAction keep it that way)
+    const area = await ServiceArea.findOne({ enabled: true, pincodes: data.pin });
+    if (!area) throw Error("This PIN code isn’t on our delivery list yet. Pick one from the list.");
+    const fields = { ...data, areaId: area._id };
     if (operation === "update") {
       if (!addressId) throw Error("This address is unavailable.");
       const updated = await Address.updateOne(
         { _id: addressId, customerId: user.id },
-        { $set: data },
+        { $set: fields },
         { runValidators: true },
       );
       if (!updated.matchedCount) throw Error("This address is unavailable.");
@@ -121,7 +118,7 @@ export async function addressAction(
           { customerId: user.id },
           { $set: { isDefault: false } },
         );
-      await Address.create({ ...data, customerId: user.id });
+      await Address.create({ ...fields, customerId: user.id });
     }
     revalidatePath("/account/addresses");
     // "Also use this number to sign in": only offered to accounts without a sign-in number
@@ -131,7 +128,7 @@ export async function addressAction(
         return { success: "Address saved.", error: `We couldn’t use this number to sign in: ${sent.error}` };
       next = "/account/addresses?verify=1";
     } else if (operation === "create" && form.get("then") === "/checkout") {
-      // added from the checkout popup: straight back to choosing a delivery time, for the same person
+      // added from the checkout popup: straight back to placing the order, for the same person
       revalidatePath("/checkout");
       const forId = String(form.get("for") ?? "");
       next = /^[a-f\d]{24}$/.test(forId) ? `/checkout?for=${forId}` : "/checkout";
@@ -170,7 +167,6 @@ export async function checkoutAction(
     const user = await requirePermission("order:own");
     id = await checkout(user.id, {
       addressId: form.get("addressId"),
-      slotId: form.get("slotId"),
       idempotencyKey: form.get("idempotencyKey"),
       method: form.get("method"),
       promotionCode: (await cookies()).get("ags_promotion")?.value,

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import { connectDB } from "../src/lib/db/connect";
 import { Category, InventoryItem, Product, ProductVariant, ServiceArea, User } from "../src/lib/db/models";
-import { Address, CartLine, DeliverySlot, Order } from "../src/lib/commerce/models";
+import { Address, CartLine, Order } from "../src/lib/commerce/models";
 import { checkout } from "../src/lib/commerce/service";
 import { POLICY_VERSION } from "../src/lib/legal/version";
 import { Notification } from "../src/lib/engagement/models";
@@ -21,13 +21,13 @@ describe("the school year", () => {
 });
 
 describe.skipIf(!uri)("Families", () => {
-  let owner: string, partner: string, stranger: string, variant: string, slot: string;
+  let owner: string, partner: string, stranger: string, variant: string;
   const addresses: Record<string, string> = {};
   beforeAll(async () => {
     if (!uri?.includes("/ags_test")) throw Error("Isolated DB required");
     Object.assign(process.env, { MONGODB_URI: uri, APP_ORIGIN: "http://127.0.0.1:3000", AUTH_SECRET: "test-secret-".repeat(4) });
     await connectDB();
-    for (const m of [User, Family, Order, CartLine, Notification, InventoryItem, DeliverySlot]) await m.init();
+    for (const m of [User, Family, Order, CartLine, Notification, InventoryItem]) await m.init();
   });
   beforeEach(async () => {
     for (const m of Object.values(mongoose.models)) await m.deleteMany({});
@@ -62,7 +62,6 @@ describe.skipIf(!uri)("Families", () => {
       const address = await Address.create({ customerId: id, name: "Test", phone, line: "Fictional", pin: "999999", areaId: area._id });
       addresses[id] = String(address._id);
     }
-    slot = String((await DeliverySlot.create({ areaId: area._id, date: "2099-01-01", label: "10–12", capacity: 50 }))._id);
   });
   afterAll(async () => {
     await mongoose.connection.dropDatabase();
@@ -73,7 +72,6 @@ describe.skipIf(!uri)("Families", () => {
     await CartLine.create({ customerId: customer, variantId: variant, quantity: 1 });
     return checkout(customer, {
       addressId: addresses[customer],
-      slotId: slot,
       idempotencyKey: randomUUID(),
       method: "cod",
       termsVersion: POLICY_VERSION,
@@ -147,7 +145,6 @@ describe.skipIf(!uri)("Families", () => {
         number: `AGS-${randomUUID()}`,
         idempotencyKey: randomUUID(),
         items: [{ variantId: variant, name: "Family Notebook", label: "1 pc", quantity: 1, pricePaise: totalPaise, linePaise: totalPaise }],
-        slotId: slot,
         paymentMethod: "cod",
         totalPaise,
         familyId: home,

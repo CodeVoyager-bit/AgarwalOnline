@@ -35,7 +35,7 @@ export function homeFaq(locale: Locale, f: FaqFacts): { q: string; a: string }[]
       },
       {
         q: "माझी ऑर्डर कधी येईल?",
-        a: `${f.cutoff} पूर्वी ऑर्डर केल्यास ती त्याच दिवशी पोहोचू शकते; त्यानंतरच्या ऑर्डर पुढच्या वितरण दिवशी येतात. चेकआउटवर तुम्ही वितरणाची वेळ निवडता.`,
+        a: `${f.cutoff} पूर्वी ऑर्डर केल्यास ती त्याच दिवशी पोहोचू शकते; त्यानंतरच्या ऑर्डर पुढच्या वितरण दिवशी येतात. वेळ निवडावी लागत नाही: आम्ही शक्य तितक्या लवकर पोहोचवतो.`,
       },
       {
         q: "डिलिव्हरीचे शुल्क किती?",
@@ -73,7 +73,7 @@ export function homeFaq(locale: Locale, f: FaqFacts): { q: string; a: string }[]
     },
     {
       q: "When will my order arrive?",
-      a: `Order before ${f.cutoff} and it can reach you the same day; later orders come on the next delivery day. You pick a delivery time at checkout.`,
+      a: `Order before ${f.cutoff} and it can reach you the same day; later orders come on the next delivery day. There’s no time to pick: we bring it as soon as possible.`,
     },
     {
       q: "How much is delivery?",

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { describe, it, expect } from "vitest";
 
 // On Vercel the indexes are built once per deployment from the list in src/lib/db/indexes.ts, not by
@@ -12,7 +12,8 @@ describe("index build", () => {
     );
     expect(files.length).toBeGreaterThan(10);
     for (const file of files) {
-      const path = relative("src/lib/db", join("src", file)).replace(/\.tsx?$/, "");
+      // an import is written with forward slashes; on Windows the path comes with backslashes
+      const path = relative("src/lib/db", join("src", file)).split(sep).join("/").replace(/\.tsx?$/, "");
       expect(listed, file).toContain(`import("${path.startsWith(".") ? path : `./${path}`}")`);
     }
   });

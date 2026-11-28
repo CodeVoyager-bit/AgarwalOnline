@@ -14,7 +14,6 @@ import {
   Address,
   Order,
   InventoryReservation,
-  DeliverySlot,
 } from "../../src/lib/commerce/models";
 import { OrderFeedback } from "../../src/lib/feedback/models";
 import { POLICY_VERSION } from "../../src/lib/legal/version";
@@ -53,12 +52,6 @@ test.beforeAll(async () => {
     enabled: true,
     pincodes: ["999999"],
     feePaise: 3000,
-  });
-  await DeliverySlot.create({
-    areaId: a._id,
-    date: "2099-01-01",
-    label: "4:00 PM – 7:00 PM",
-    capacity: 5,
   });
   await User.create([
     {
@@ -184,26 +177,20 @@ test("customer OTP, basket, address, COD, tracking and cancellation", async ({
   await page
     .getByLabel("House, building, street")
     .fill("Fictional House 1, Test Street");
-  // a rejected save keeps everything that was typed
-  await page.getByLabel("PIN code").fill("111111");
-  await page.getByRole("button", { name: "Save address" }).click();
-  await expect(
-    page.getByText("This PIN code is not enabled for the selected area."),
-  ).toBeVisible();
-  await expect(page.getByLabel("Recipient name")).toHaveValue("Fictional Neighbour");
-  await expect(page.getByLabel("House, building, street")).toHaveValue(
-    "Fictional House 1, Test Street",
-  );
-  await page.getByLabel("PIN code").fill("999999");
+  // no service area to pick: the note says where we deliver, and the PIN code comes from the list
+  // of PIN codes we deliver to, so one we don't (111111) can't be chosen
+  await expect(page.locator(".delivering-note")).toContainText("Delivering in Fictional test area");
+  await expect(page.getByLabel("Service area")).toHaveCount(0);
+  const pin = page.getByLabel("PIN code");
+  await expect(pin).toHaveValue("");
+  await expect(pin.locator('option[value="999999"]')).toHaveCount(1);
+  await expect(pin.locator('option[value="111111"]')).toHaveCount(0);
+  await pin.selectOption("999999");
   await page.getByRole("button", { name: "Save address" }).click();
   await expect(page.getByRole("status")).toContainText("Address saved");
   await page.goto("/checkout");
-  // checkout shows two days of times; later days open with "Show more times"
-  const moreTimes = page.getByRole("button", { name: /^Show more times/ });
-  if (await moreTimes.isVisible()) await moreTimes.click();
-  await page
-    .getByRole("radio", { name: "Thu, 1 Jan · 4:00 PM – 7:00 PM" })
-    .check();
+  // no time to pick: checkout says when to expect it
+  await expect(page.locator(".delivery-eta")).toContainText(/Expected delivery: (today|tomorrow)/);
   await expect(
     page.getByRole("heading", { name: "Total to collect: ₹139" }),
   ).toBeVisible();
@@ -465,7 +452,6 @@ test("admin packing through partner delivery and cash reconciliation", async ({
   await login(page);
   const customer = await User.findOne({ phone: "9000000088" });
   const variant = await ProductVariant.findOne({ sku: "E2E-RICE" });
-  const slot = await DeliverySlot.findOne({ date: "2099-01-01" });
   const order = await Order.create({
     customerId: customer!._id,
     number: "E2E-OPS-1",
@@ -487,9 +473,8 @@ test("admin packing through partner delivery and cash reconciliation", async ({
       pin: "999999",
       areaName: "Fictional test area",
     },
-    slotId: slot!._id,
     deliveryDate: "2099-01-01",
-    deliveryWindow: "4–7 PM",
+    deliveryWindow: "As soon as possible",
     paymentMethod: "cod",
     subtotalPaise: 10900,
     deliveryPaise: 0,

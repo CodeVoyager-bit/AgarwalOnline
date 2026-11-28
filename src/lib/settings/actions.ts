@@ -15,7 +15,7 @@ const SAVED: Record<SectionKey, string> = {
   storefront: "Shop front saved. Shoppers see it within a minute.",
   messages: "Customer messages saved. They go out from the next order update.",
   numbers: "Numbering saved. New orders and quotations use it.",
-  defaults: "Defaults saved. New packs, areas, delivery times and offers start from them.",
+  defaults: "Defaults saved. New packs, areas and offers start from them.",
   queues: "Work queue timings saved.",
   team: "Developer and team saved. The footer card and the team page show it within a minute.",
 };

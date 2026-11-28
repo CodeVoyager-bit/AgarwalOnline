@@ -4,7 +4,6 @@ import { connectDB } from "../src/lib/db/connect";
 import { User, InventoryItem, AuditLog } from "../src/lib/db/models";
 import {
   Order,
-  DeliverySlot,
   InventoryReservation,
   InventoryMovement,
   OrderTimelineEvent,
@@ -30,7 +29,6 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
     rider: string,
     otherRider: string,
     pausedRider: string,
-    slotId: string,
     pens: string,
     glue: string,
     promotionId: string;
@@ -49,7 +47,6 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
       InventoryItem,
       AuditLog,
       Order,
-      DeliverySlot,
       InventoryReservation,
       InventoryMovement,
       OrderTimelineEvent,
@@ -76,15 +73,6 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
     [customer, admin, rider, otherRider, pausedRider] = users.map(
       (u: { _id: unknown }) => String(u._id),
     );
-    // another order already holds one place in this slot, so a double release would show
-    const slot = await DeliverySlot.create({
-      areaId: new mongoose.Types.ObjectId(),
-      date: "2099-01-01",
-      label: "4–7 PM",
-      capacity: 10,
-      reserved: 1,
-    });
-    slotId = String(slot._id);
     pens = String(new mongoose.Types.ObjectId());
     glue = String(new mongoose.Types.ObjectId());
     // 3 of each are set aside for other customers' orders, again so a double release would show
@@ -114,7 +102,7 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
     await mongoose.disconnect();
   });
 
-  /** An order holding 2 pens and 1 glue stick, its slot place and (optionally) the offer. */
+  /** An order holding 2 pens and 1 glue stick and (optionally) the offer. */
   async function order(state: Record<string, unknown> = {}, offer = false) {
     serial++;
     const created = await Order.create({
@@ -126,9 +114,8 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
         { variantId: glue, name: "Glue stick", label: "15 g", quantity: 1, pricePaise: 3000, linePaise: 3000 },
       ],
       address: { name: "Customer", phone: "9000000181" },
-      slotId,
       deliveryDate: "2099-01-01",
-      deliveryWindow: "4–7 PM",
+      deliveryWindow: "As soon as possible",
       subtotalPaise: 7000,
       promotionDiscountPaise: offer ? 1000 : 0,
       deliveryPaise: 0,
@@ -143,7 +130,6 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
     ]);
     await InventoryItem.updateOne({ variantId: pens }, { $inc: { reserved: 2 } });
     await InventoryItem.updateOne({ variantId: glue }, { $inc: { reserved: 1 } });
-    await DeliverySlot.updateOne({ _id: slotId }, { $inc: { reserved: 1 } });
     if (offer) {
       await PromotionRedemption.create({
         promotionId,
@@ -159,15 +145,14 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
     (await InventoryItem.findOne({ variantId })).reserved;
   const onHand = async (variantId: string) =>
     (await InventoryItem.findOne({ variantId })).onHand;
-  const slotReserved = async () => (await DeliverySlot.findById(slotId)).reserved;
   const redemptions = async () =>
     (await Promotion.findById(promotionId)).redemptionCount;
   const ready = { orderStatus: "confirmed", fulfilmentStatus: "ready" };
 
   describe("Cancel order", () => {
-    it("frees the stock, the slot and the offer exactly once, and tells the customer why", async () => {
+    it("frees the stock and the offer exactly once, and tells the customer why", async () => {
       const id = await order({ orderStatus: "confirmed", fulfilmentStatus: "picking" }, true);
-      expect([await reserved(pens), await reserved(glue), await slotReserved(), await redemptions()]).toEqual([5, 4, 2, 5]);
+      expect([await reserved(pens), await reserved(glue), await redemptions()]).toEqual([5, 4, 5]);
 
       // two staff tapping Cancel at the same moment: one wins, the other is told it's done
       const results = await Promise.allSettled([
@@ -183,7 +168,6 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
       expect(cancelled.orderStatus).toBe("cancelled");
       expect([await reserved(pens), await reserved(glue)]).toEqual([3, 3]);
       expect([await onHand(pens), await onHand(glue)]).toEqual([20, 20]);
-      expect(await slotReserved()).toBe(1);
       expect(await redemptions()).toBe(4);
       expect(await PromotionRedemption.countDocuments({ orderId: id })).toBe(0);
       expect(await InventoryReservation.countDocuments({ orderId: id, status: "released" })).toBe(2);
@@ -208,6 +192,13 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
       expect(note.body).toContain("Nothing is due.");
       // one message, to the customer only: no rider had it
       expect(await Notification.countDocuments()).toBe(1);
+    });
+
+    it("cancels an order placed for a time slot, before slots went", async () => {
+      const id = await order({ orderStatus: "confirmed", slotId: new mongoose.Types.ObjectId(), deliveryWindow: "4–7 PM" });
+      await cancelByStore(admin, { orderId: id, reason: "Customer asked to cancel" });
+      expect((await Order.findById(id)).orderStatus).toBe("cancelled");
+      expect(await reserved(pens)).toBe(3);
     });
 
     it("takes an assigned order off its rider, and tells the rider in case they have the parcel", async () => {
@@ -247,7 +238,7 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
         cancelByStore(admin, { orderId: failed, reason: "Customer changed their mind" }),
       ).rejects.toThrow("Returned to shop");
       expect((await Order.findById(onTheRoad)).orderStatus).toBe("confirmed");
-      expect([await reserved(pens), await slotReserved()]).toEqual([3 + 2 * 3, 1 + 3]);
+      expect(await reserved(pens)).toBe(3 + 2 * 3);
     });
 
     it("is refused for an order paid online, and never touches the payment", async () => {
@@ -270,7 +261,6 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
       const untouched = await Order.findById(paid);
       expect([untouched.orderStatus, untouched.paymentStatus]).toEqual(["confirmed", "paid"]);
       expect(await InventoryReservation.countDocuments({ orderId: paid, status: "active" })).toBe(2);
-      expect(await slotReserved()).toBe(3);
       expect(await AuditLog.countDocuments({ action: "order.cancel" })).toBe(0);
 
       // not paid yet (the customer never finished paying): nothing to refund, so it can go
@@ -318,7 +308,7 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
       expect([back.orderStatus, back.deliveryStatus]).toEqual(["confirmed", "unassigned"]);
       expect(back.assignedTo).toBeUndefined();
       expect(await InventoryReservation.countDocuments({ orderId: id, status: "active" })).toBe(2);
-      expect([await reserved(pens), await reserved(glue), await slotReserved()]).toEqual([5, 4, 2]);
+      expect([await reserved(pens), await reserved(glue)]).toEqual([5, 4]);
       expect(
         await OrderTimelineEvent.exists({ orderId: id, previous: "failed", next: "unassigned" }),
       ).toBeTruthy();
@@ -362,8 +352,6 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
         await InventoryMovement.countDocuments({ orderId: id, kind: "release" }),
       ).toBe(2);
       expect(await redemptions()).toBe(4);
-      // the delivery run in that slot already happened, so its place isn't handed back
-      expect(await slotReserved()).toBe(2);
       expect(
         await OrderTimelineEvent.exists({ orderId: id, previous: "failed", next: "returned" }),
       ).toBeTruthy();

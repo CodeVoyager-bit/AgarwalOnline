@@ -1,3 +1,4 @@
+import { codMethodOf } from "../operations/models";
 import { shortfallRefund } from "../operations/packing";
 import { Refund } from "../payments/models";
 import { taxProfile } from "../tax/profile";
@@ -54,6 +55,8 @@ export async function orderBillHtml(
   },
 ) {
   const plain = order.toObject() as PlainOrder;
+  // printed on the payment line: cash or UPI
+  plain.codMethod = await codMethodOf(plain as unknown as { _id: unknown; paymentMethod: string });
   const [shop, bill, facts, pay] = await Promise.all([
     taxProfile(),
     shopSettings("bill"),

@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { dayLabel } from "@/lib/commerce/slots";
 import { notFound } from "next/navigation";
-import { formatPrice, methodLabel, noBreakTimes } from "@/lib/display";
+import { formatPrice, methodLabel, noBreakTimes, paymentLabel } from "@/lib/display";
 import { StatusStrip } from "@/components/status-pill";
 import { PageHeading } from "@/components/page-heading";
 import Link from "next/link";
@@ -353,7 +353,7 @@ export default async function ManageOrder({
                 )}
                 .
                 {byStore &&
-                  " The customer was told why, and its stock and delivery slot are free again."}
+                  " The customer was told why, and its stock is free again."}
                 {o.fulfilmentStatus !== "unassigned" &&
                   " Put any items picked for it back on the shelf."}
               </>
@@ -412,7 +412,7 @@ export default async function ManageOrder({
                   <td>{o.deliveryPaise ? formatPrice(o.deliveryPaise) : "Free"}</td>
                 </tr>
                 <tr className="order-total">
-                  <th scope="row" colSpan={2}>Total · {methodLabel(o.paymentMethod).toLowerCase()}</th>
+                  <th scope="row" colSpan={2}>Total · {(cash ? paymentLabel({ ...o.toObject(), codMethod: cash.method }) : methodLabel(o.paymentMethod)).toLowerCase().replace("upi", "UPI")}</th>
                   <td>{formatPrice(o.totalPaise)}</td>
                 </tr>
                 {o.originalTotalPaise != null && (
@@ -980,8 +980,10 @@ export default async function ManageOrder({
           </div>
           {cash && (
             <div className="panel">
-              <h2>Cash handover</h2>
-              <p>Collected: {formatPrice(cash.collectedPaise)}</p>
+              <h2>{cash.method === "upi" ? "UPI payment" : "Cash handover"}</h2>
+              <p>
+                Collected: {formatPrice(cash.collectedPaise)} by {cash.method === "upi" ? "UPI" : "cash"}
+              </p>
               {!cash.reconciledAt ? (
                 <ActionForm
                   action={operationAction}
@@ -1050,7 +1052,7 @@ export default async function ManageOrder({
                   submit="Cancel order"
                   buttonClassName="secondary-button"
                   // their number goes from this page with the order, so the call comes first
-                  confirmMessage={`The customer is told the reason, and the order’s stock and delivery slot are freed. ${rider ? `It comes off ${rider.name}’s list: if they have already collected the parcel, call them first to bring it back. ` : ""}This can’t be undone.`}
+                  confirmMessage={`The customer is told the reason, and the order’s stock is freed. ${rider ? `It comes off ${rider.name}’s list: if they have already collected the parcel, call them first to bring it back. ` : ""}This can’t be undone.`}
                 >
                   <Hidden id={id} operation="cancel" />
                   <p className="muted">

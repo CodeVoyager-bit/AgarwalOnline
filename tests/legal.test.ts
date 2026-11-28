@@ -33,12 +33,8 @@ const LIVE: LegalFacts = {
       feePaise: 3000,
       codEnabled: true,
       codLimitPaise: 500000,
-      times: [
-        { days: [1, 2, 3, 4, 5, 6], window: "10:00 AM – 1:00 PM" },
-        { days: [1, 2, 3, 4, 5, 6], window: "4:00 PM – 7:00 PM" },
-      ],
     },
-    { name: "Roha", feePaise: 5000, codEnabled: false, codLimitPaise: 0, times: [] },
+    { name: "Roha", feePaise: 5000, codEnabled: false, codLimitPaise: 0 },
   ],
 };
 
@@ -86,7 +82,10 @@ describe("store policies", () => {
     expect(fresh).toContain("3:00 PM");
     expect(fresh).toContain("Delivery areas are being set up");
     const live = words(shippingDoc.en(LIVE));
-    expect(live).toContain("Delivery ₹30, free from ₹500. Cash on delivery up to ₹5,000. Monday–Saturday: 10:00 AM – 1:00 PM, 4:00 PM – 7:00 PM.");
+    expect(live).toContain("Delivery ₹30, free from ₹500. Cash on delivery up to ₹5,000.");
+    // no time slots: nothing to pick, and no window listed
+    expect(live).toContain("You don't need to pick a time");
+    expect(live).not.toMatch(/\d:\d\d (AM|PM) – /);
     expect(live).toContain("No cash on delivery.");
     expect(live).toContain("No deliveries on Sunday.");
     expect(live).toContain("No deliveries on 20 October 2026.");

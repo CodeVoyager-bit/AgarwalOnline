@@ -59,7 +59,7 @@ describe("shop settings", () => {
     });
     const defaults = valuesFromForm(
       "defaults",
-      form({ packOrderLimit: "12", areaFeeRupees: "40", areaCodLimitRupees: "2500.50", slotCapacity: "15", offerDays: "7", analyticsDays: "60", riderPayRupees: "25" }),
+      form({ packOrderLimit: "12", areaFeeRupees: "40", areaCodLimitRupees: "2500.50", offerDays: "7", analyticsDays: "60", riderPayRupees: "25" }),
     );
     expect(defaults.areaFee).toBe(4000);
     expect(defaults.riderPay).toBe(2500);

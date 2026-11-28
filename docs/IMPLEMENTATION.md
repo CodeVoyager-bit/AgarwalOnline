@@ -17,7 +17,7 @@ This ledger describes the launch-first implementation. The complete website flow
 - Catalog and navigation are in English only (since 2026-11-12, see "English only" below); search still matches Marathi words. Homepage collections use catalog, inventory and customer purchase data.
 - Saved addresses can be created, edited and deleted. Reorder revalidates live variants, availability and price before adding items.
 - Authenticated invoice downloads and customer-owned complaint, evidence, support and return/refund flows are implemented.
-- COD and Razorpay share transaction-safe inventory reservation, slot capacity, idempotency and immutable order snapshots.
+- COD and Razorpay share transaction-safe inventory reservation, idempotency and immutable order snapshots.
 
 ## Store operations
 
@@ -25,7 +25,7 @@ This ledger describes the launch-first implementation. The complete website flow
 - Authenticated JPG/PNG/WebP upload path with signed Cloudinary storage and an ignored local mock adapter. Photos are shrunk in the browser (1600px JPEG) before upload; the server takes up to 3.5 MB (4 MB server-action body limit). Product photos never expire; other evidence follows `EVIDENCE_RETENTION_DAYS`.
 - Packing quantities, substitutions and photographs; scoped delivery assignment, attempt reasons, delivery evidence and OTP completion.
 - The packing checklist shows the customer's "If an item is unavailable" choice and opens as it was last saved. A line packed short needs a word about the rest: not available, the substitute packed at the same price (a product's name; notes like "none" or "1 short" are refused), or both with a count. Once every line has one, the order follows what was packed: each line keeps what was ordered and reads "Not available – not charged" or "Substituted with …" on the customer's, staff and rider's order pages and the invoice; stock set aside for units that didn't go in goes back on sale, and staff are asked to fix the stock count for them (and for substitutes); a cash-on-delivery bill is worked out again (offer recalculated on the terms saved at checkout, delivery fee kept), so the rider collects the new total; and the customer is told. An order paid online keeps its bill and payment as they are: the shortfall is recorded on the order, the owners are told what is owed, it sits on their work queue ("Refunds owed for items not packed") until a refund is made from the Refunds page, and the order pages and invoice say once it has been. A checklist finished under the older rules needs one more save before "Mark packed". Only confirming and completing an order message the customer; picking, packed and ready are the shop's own steps.
-- Staff can cancel an order until it leaves the shop (reason required; its stock, slot and offer are freed once), send a delivery that didn't go through out again or close it as returned to shop, and change or remove the rider before the delivery starts or after a missed attempt. A rider whose order is taken off them gets a message to bring the parcel back, and deliveries that didn't go through have their own filter and work-queue row on the dashboard. Orders still holding an online payment are never closed from the order page: the refund is handled separately on the Refunds page first, and a cancelled order whose online payment came in late says so, with who refunds it.
+- Staff can cancel an order until it leaves the shop (reason required; its stock and offer are freed once), send a delivery that didn't go through out again or close it as returned to shop, and change or remove the rider before the delivery starts or after a missed attempt. A rider whose order is taken off them gets a message to bring the parcel back, and deliveries that didn't go through have their own filter and work-queue row on the dashboard. Orders still holding an online payment are never closed from the order page: the refund is handled separately on the Refunds page first, and a cancelled order whose online payment came in late says so, with who refunds it.
 - COD collection, handover, discrepancy tracking and resolution stay separate from delivery status.
 - Return progress and partial/full refunds are recorded through provider-aware state, audit and customer notifications. Webhooks reconcile Razorpay payment and refund events.
 - Persistent support chat polls an authenticated route, with sequence-based replay, retry deduplication, receipts, typing, assignment and internal notes.
@@ -92,7 +92,7 @@ _Superseded by "Staff workspace: own header, search and grouped menu (October 20
 
 - Staff pages use the same header and footer as shoppers. The dark sidebar shell is gone; `AdaptiveShell` adds a light workspace menu beside the page (a sticky column on desktop, a chip row under 900px), built from the signed-in role rather than the URL, so an owner sees both "Run the store" and "Owner" groups everywhere.
 - Owners and admins open on `/admin`: greeting, quick actions, the work queue (its order rows link to filtered order lists; owners also see approvals and refunds), today's orders and sales against yesterday (IST day), the order list with step filters, and a low-stock shelf.
-- `/super-admin` is now Store settings: delivery rules, slots, service areas, the stock-approval limit, search synonyms and connected services.
+- `/super-admin` is now Store settings: delivery rules, service areas, the stock-approval limit, search synonyms and connected services.
 - Staff type money in rupees. Inputs named `…Rupees` are converted once by `formWithPaise`/`paiseFromRupees` in `src/lib/display.ts` at the action layer; services and the database still work in paise.
 - Staff sessions no longer end after 12 hours; everyone gets the 30-day session.
 
@@ -431,3 +431,23 @@ A customer's conversation (`/account/support/[id]`) is the whole screen on a pho
   - The connection pill and the search button wrap instead of running off a narrow screen, which was the original Android bug.
   - A closed chat shows Reopen above the typing box.
 - **Tests:** `tests/e2e/support-chat.spec.ts` (a 360px phone and a computer). `store.spec.ts` waits for Send rather than the "Connected" pill, which a phone no longer shows.
+
+## Delivery PIN codes (November 2026)
+
+The address form no longer asks for a service area. It says "Delivering in …" and offers the PIN code as a dropdown (`src/components/address-pin-field.tsx`), on the Addresses page (add and edit) and in the checkout pop-up.
+
+- **Area from the PIN:** `addressAction` finds the switched-on area that holds the PIN and saves its `areaId`. Each PIN belongs to one area. Checkout, fees, slots and orders are unchanged.
+- **Who keeps the list:** the owner and admins (`area:pins`) on `/admin/pin-codes`: add a PIN to a switched-on area, or remove one after a confirmation. Both are in the audit trail (`service-area.pin-add`, `service-area.pin-remove`). The owner's Settings → Service areas still sets each area's fee and cash rules.
+- **A removed PIN:** saved addresses that use it are kept, but checkout doesn't offer them; their edit form asks for a new PIN.
+- **On the live site:** after deploying, add 402106 and 402125 on `/admin/pin-codes` (with Nagothane switched on).
+- **Tests:** `tests/e2e/pin-codes.spec.ts`.
+
+## No delivery time slots (29 November 2026)
+
+Shoppers no longer choose a delivery time: the delivery partner comes as soon as possible. The owner chose a banner at checkout (sample A), a "today or next open day" promise, and removing the slot settings.
+
+- **Checkout** (`components/expected-delivery.tsx`): where the time buttons were, "Expected delivery: today. We'll bring it as soon as possible." After the cutoff or on a closed day it names the next open day (`deliveryPromise`), and a page left open moves on at the cutoff. With no open day at all, the page says delivery is closed and the order button is off.
+- **Order data:** checkout saves `deliveryDate` (`earliestDelivery`) and `deliveryWindow` = "As soon as possible" (`ASAP_WINDOW`). There's no capacity limit any more. `Order.slotId` stays optional for older orders, which keep showing their time; the `deliveryslots` and `slotpatterns` collections are left in the database, unused.
+- **After ordering:** the order page says "Expected today, as soon as possible" and "On its way to you now". Riders' stops run by day, then the parcel on the way, missed ones, and the oldest order first.
+- **Staff:** Settings has no delivery times or upcoming slots (delivery rules stay), and the "nothing to book" warnings are gone. Old audit entries keep their names.
+- **Policies:** Shipping & Delivery, Terms and Privacy updated (`POLICY_VERSION` 2026-11-29.1), with the home FAQ.

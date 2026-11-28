@@ -31,6 +31,8 @@ export const grants = {
     "approval:request",
     "analytics:read",
     "review:moderate",
+    // the PIN codes customers pick from on the address form (owner and admins add and remove them)
+    "area:pins",
   ],
   "super-admin": [
     "profile:own",
@@ -53,6 +55,7 @@ export const grants = {
     "delivery:confirm",
     "promotion:write",
     "review:moderate",
+    "area:pins",
   ],
   // also holds super-admin (rolesFor), so this only adds what the owner can't do
   tech: ["tech:write"],

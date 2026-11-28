@@ -77,3 +77,8 @@ export const CashHandover =
 export const DeliveryAttempt =
   mongoose.models.DeliveryAttempt ||
   mongoose.model("DeliveryAttempt", attemptSchema);
+/** Cash or UPI: how a delivered cash-on-delivery order was paid. Nothing until it is collected. */
+export async function codMethodOf(order: { _id: unknown; paymentMethod: string }): Promise<"cash" | "upi" | undefined> {
+  if (order.paymentMethod !== "cod") return undefined;
+  return (await CODCollection.findOne({ orderId: order._id }).select("method"))?.method as "cash" | "upi" | undefined;
+}

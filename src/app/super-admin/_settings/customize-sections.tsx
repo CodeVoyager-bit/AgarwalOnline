@@ -102,7 +102,7 @@ export function CustomizeSections({ saved, tech }: { saved: Record<SectionKey, R
         <p>The letters at the start of order and quotation numbers. Numbers already given out never change.</p>
       </Section>
       <Section id="defaults" values={saved.defaults} submit="Save defaults">
-        <p>What a new pack, service area, delivery time or offer starts with, and how many days Analytics opens on. Staff can still change each one.</p>
+        <p>What a new pack, service area or offer starts with, and how many days Analytics opens on. Staff can still change each one.</p>
       </Section>
       <Section id="queues" values={saved.queues} submit="Save timings">
         <p>

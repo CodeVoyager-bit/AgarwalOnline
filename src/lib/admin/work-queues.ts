@@ -263,8 +263,8 @@ export async function loadQueues(roles: readonly Role[], now = new Date()): Prom
 }
 
 /**
- * The small numbers in the staff menu and on the bell. Counts only, no lookups, and never the
- * slot top-up the overview runs: this is asked on every page change.
+ * The small numbers in the staff menu and on the bell. Counts only, no lookups: this is asked on
+ * every page change.
  */
 export async function staffCounts(user: { id: string; roles: readonly Role[] }): Promise<StaffCountsResponse> {
   await connectDB();

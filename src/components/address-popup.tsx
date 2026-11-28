@@ -7,8 +7,9 @@ import { PhoneInput } from "./phone-input";
 import { Modal } from "./modal";
 import { addressAction } from "@/lib/commerce/actions";
 import { PolicyNotice } from "./policy-notice";
+import { DeliveringNote, PinSelect, type PinArea } from "./address-pin-field";
 
-type Area = { id: string; name: string; pincodes: string[] };
+type Area = PinArea;
 
 /**
  * Checkout with no address we can deliver to: the address form pops up over the page, and
@@ -29,19 +30,18 @@ export function AddressPopup({
   hasAddresses: boolean;
 }) {
   const [open, setOpen] = useState(true);
-  const [pin, setPin] = useState("");
-  const [areaId, setAreaId] = useState(areas[0]?.id ?? "");
+  // open for new addresses only while there's a PIN code to pick
+  const taking = areas.some((area) => area.pincodes.length > 0);
   const title = hasAddresses ? "Add an address we deliver to" : "Where should we deliver?";
   const lead = hasAddresses
-    ? "None of your saved addresses is in an area we deliver to yet. Add one that is, and you’ll go straight on to choosing a delivery time."
+    ? "None of your saved addresses is in an area we deliver to yet. Add one that is, and you’ll go straight on to placing your order."
     : "Add your delivery address to place this order. It’s saved for next time.";
-  const pinArea = pin.length === 6 ? areas.find((area) => area.pincodes.includes(pin)) : undefined;
   return (
     <div className="panel empty-state">
       <MapPinPlus size={40} strokeWidth={1.5} className="empty-icon" aria-hidden="true" />
       <h2>{title}</h2>
       <p>{lead}</p>
-      {areas.length > 0 && (
+      {taking && (
         <button type="button" className="primary-button" onClick={() => setOpen(true)}>
           Add delivery address
         </button>
@@ -51,7 +51,7 @@ export function AddressPopup({
       </Link>
       {open && (
         <Modal eyebrow="Delivery address" title={title} onClose={() => setOpen(false)}>
-          {areas.length ? (
+          {taking ? (
             <>
               <p className="muted">{lead}</p>
               <ActionForm action={addressAction} submit="Save address & continue" className="form-stack address-form">
@@ -59,6 +59,7 @@ export function AddressPopup({
                 <input type="hidden" name="then" value="/checkout" />
                 {forId && <input type="hidden" name="for" value={forId} />}
                 <input type="hidden" name="isDefault" value="on" />
+                <DeliveringNote areas={areas} />
                 <label>
                   Recipient name
                   <input name="name" minLength={2} maxLength={80} autoComplete="name" required />
@@ -75,43 +76,8 @@ export function AddressPopup({
                   House, building, street
                   <input name="line" minLength={8} maxLength={250} autoComplete="street-address" required />
                 </label>
-                <div className="address-form-pair">
-                  <label>
-                    PIN code
-                    <input
-                      name="pin"
-                      inputMode="numeric"
-                      pattern="[0-9]{6}"
-                      maxLength={6}
-                      autoComplete="postal-code"
-                      value={pin}
-                      onChange={(event) => {
-                        const next = event.target.value.replace(/\D/g, "").slice(0, 6);
-                        setPin(next);
-                        // the PIN usually says which area it is, so pick it for them
-                        const match = next.length === 6 && areas.find((area) => area.pincodes.includes(next));
-                        if (match) setAreaId(match.id);
-                      }}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Area
-                    <select name="areaId" value={areaId} onChange={(event) => setAreaId(event.target.value)}>
-                      {areas.map((area) => (
-                        <option value={area.id} key={area.id}>
-                          {area.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                {pin.length === 6 && !pinArea && (
-                  <p className="error-message" role="status">
-                    We don’t deliver to PIN {pin} yet. We deliver to{" "}
-                    {areas.map((area) => `${area.name} (${area.pincodes.join(", ")})`).join("; ")}.
-                  </p>
-                )}
+                {/* the PIN code is picked from the ones we deliver to, and says which area it is */}
+                <PinSelect areas={areas} />
                 <label>
                   Delivery instructions <small className="muted">Optional: a landmark, gate or floor</small>
                   <textarea name="instructions" maxLength={300} rows={2} />

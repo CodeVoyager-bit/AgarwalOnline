@@ -52,6 +52,8 @@ export type OrderStatusFields = {
   fulfilmentStatus?: string;
   deliveryStatus?: string;
   paymentMethod?: string;
+  /** How the money was taken at the door, from the order’s collection record. */
+  codMethod?: "cash" | "upi";
   paymentStatus?: string;
   codStatus?: string;
 };
@@ -116,7 +118,10 @@ export function paymentLabel(order: OrderStatusFields, locale: "en" | "mr" = "en
   const cancelled = order.orderStatus === "cancelled";
   if (order.paymentMethod !== "razorpay") {
     if (cancelled) return mr ? "काही देणे नाही – ऑर्डर रद्द झाली" : "Nothing to pay – this order was cancelled";
-    if (order.codStatus && order.codStatus !== "uncollected") return mr ? "रोख भरले" : "Paid in cash";
+    if (order.codStatus && order.codStatus !== "uncollected") {
+      if (order.codMethod === "upi") return mr ? "वितरणावेळी UPI ने भरले" : "Paid by UPI at delivery";
+      return mr ? "रोख भरले" : "Paid in cash";
+    }
     return mr ? "वितरणावेळी रोख द्या" : "Pay cash on delivery";
   }
   switch (order.paymentStatus) {
@@ -180,8 +185,8 @@ export function formatIst(
 }
 
 /** "4:00 PM – 7:00 PM" with no line break before "PM", so a time never ends a line on a lone "PM". */
-export function noBreakTimes(text: string) {
-  return text.replace(/(\d) (AM|PM|am|pm)\b/g, "$1\u00a0$2");
+export function noBreakTimes(text?: string | null) {
+  return (text ?? "").replace(/(\d) (AM|PM|am|pm)\b/g, "$1\u00a0$2");
 }
 
 /** How an order is paid, in words. */

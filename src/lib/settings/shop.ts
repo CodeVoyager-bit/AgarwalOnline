@@ -395,14 +395,6 @@ export const SECTIONS = {
       },
       areaFee: { kind: "money", label: "Delivery fee (₹)", group: "A new service area", default: 3000, max: 100000 },
       areaCodLimit: { kind: "money", label: "Largest cash-on-delivery order (₹)", default: 500000, max: 10000000 },
-      slotCapacity: {
-        kind: "number",
-        label: "Orders each delivery time can take",
-        group: "A new delivery time",
-        default: 20,
-        min: 1,
-        max: 10000,
-      },
       offerDays: { kind: "number", label: "Days a new offer runs", group: "A new offer", default: 30, min: 1, max: 365 },
       riderPay: {
         kind: "money",

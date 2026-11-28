@@ -29,6 +29,7 @@ export type InvoiceOrder = {
   paymentStatus: string;
   orderStatus: string;
   codStatus?: string;
+  codMethod?: "cash" | "upi";
   subtotalPaise: number;
   merchandiseSavingsPaise?: number;
   promotionDiscountPaise?: number;

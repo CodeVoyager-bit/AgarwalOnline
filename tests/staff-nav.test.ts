@@ -10,7 +10,8 @@ const groups = (role: Parameters<typeof rolesFor>[0]) => navFor(rolesFor(role)).
 describe("staff menu", () => {
   it("shows each role only the groups it can use", () => {
     expect(groups("super-admin")).toEqual(["today", "products", "customers", "money", "schools", "setup"]);
-    expect(groups("admin")).toEqual(["today", "products", "customers", "money"]);
+    // an admin's Setup holds only Delivery PIN codes
+    expect(groups("admin")).toEqual(["today", "products", "customers", "money", "setup"]);
     expect(groups("delivery")).toEqual(["delivery"]);
     expect(groups(null)).toEqual([]);
     const money = navFor(rolesFor("admin")).find((group) => group.key === "money");

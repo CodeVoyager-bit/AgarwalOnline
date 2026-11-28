@@ -7,6 +7,7 @@ import { ActionForm } from "@/components/action-form";
 import { PolicyNotice } from "@/components/policy-notice";
 import { catalogCategories, productBySlug } from "@/lib/catalog/queries";
 import { WishlistButton } from "@/components/wishlist-button";
+import { ProductShare } from "@/components/product-share";
 import { currentLocale } from "@/lib/i18n";
 import { ProductReview } from "@/lib/reviews/models";
 import { Order } from "@/lib/commerce/models";
@@ -131,11 +132,20 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <div className="product-info">
           <div className="product-title-row">
             <span className="eyebrow">{categoryName}</span>
-            {user ? (
-              <SaveToBoard productId={p.id} variantId={p.variants[0].id} saved={Boolean(saved)} boards={boardChoices} mr={mr} />
-            ) : (
-              <WishlistButton productId={p.id} name={p.name[locale]} saved={Boolean(saved)} mr={mr} />
-            )}
+            {/* Save and Share side by side; Share opens the phone's share list, or a sheet on a computer */}
+            <span className="product-title-actions">
+              {user ? (
+                <SaveToBoard productId={p.id} variantId={p.variants[0].id} saved={Boolean(saved)} boards={boardChoices} mr={mr} />
+              ) : (
+                <WishlistButton productId={p.id} name={p.name[locale]} saved={Boolean(saved)} mr={mr} />
+              )}
+              <ProductShare
+                name={p.name[locale]}
+                priceText={formatPrice(p.variants[0].pricePaise)}
+                url={`${getEnv().APP_ORIGIN}/products/${p.slug}`}
+                image={photos[0]}
+              />
+            </span>
           </div>
           <h1>{p.name[locale]}</h1>
           {alsoOn.length > 0 && (

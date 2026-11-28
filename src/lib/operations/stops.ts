@@ -1,17 +1,15 @@
-import { windowStart } from "../commerce/slots";
-
-/** Within one window: the parcel already on its way, then a missed one to try again, then the rest. */
+/** Within one day: the parcel already on its way, then a missed one to try again, then the rest. */
 const NEXT_UP: Record<string, number> = { "out-for-delivery": 0, attempted: 1, assigned: 2 };
 
-type Stop = { deliveryDate?: string; deliveryWindow?: string; deliveryStatus: string };
+type Stop = { deliveryDate?: string; deliveryStatus: string; createdAt?: Date };
 
-/** A rider's stops the way the round runs: day by day, earliest window first. */
+/** A rider's stops the way the round runs: day by day, and in each day the order placed first goes first. */
 export function roundByDay<T extends Stop>(stops: T[]) {
   const sorted = [...stops].sort(
     (a, b) =>
       (a.deliveryDate ?? "").localeCompare(b.deliveryDate ?? "") ||
-      windowStart(a.deliveryWindow) - windowStart(b.deliveryWindow) ||
-      (NEXT_UP[a.deliveryStatus] ?? 9) - (NEXT_UP[b.deliveryStatus] ?? 9),
+      (NEXT_UP[a.deliveryStatus] ?? 9) - (NEXT_UP[b.deliveryStatus] ?? 9) ||
+      (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0),
   );
   const days: { date: string; stops: T[] }[] = [];
   for (const stop of sorted) {

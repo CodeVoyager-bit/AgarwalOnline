@@ -4,7 +4,6 @@ import { connectDB } from "../src/lib/db/connect";
 import { User, InventoryItem, RateLimit } from "../src/lib/db/models";
 import {
   Order,
-  DeliverySlot,
   InventoryReservation,
   OrderTimelineEvent,
 } from "../src/lib/commerce/models";
@@ -45,7 +44,6 @@ describe.skipIf(!uri)("Packing, delivery and COD controls", () => {
       User,
       InventoryItem,
       Order,
-      DeliverySlot,
       InventoryReservation,
       OrderTimelineEvent,
       PackingChecklist,
@@ -67,13 +65,6 @@ describe.skipIf(!uri)("Packing, delivery and COD controls", () => {
       String(u._id),
     );
     variantId = String(new mongoose.Types.ObjectId());
-    const slot = await DeliverySlot.create({
-      areaId: new mongoose.Types.ObjectId(),
-      date: "2099-01-01",
-      label: "10–12",
-      capacity: 10,
-      reserved: 1,
-    });
     const order = await Order.create({
       customerId: customer,
       number: "TEST-COD-1",
@@ -89,7 +80,6 @@ describe.skipIf(!uri)("Packing, delivery and COD controls", () => {
         },
       ],
       address: { phone: "9000000091" },
-      slotId: slot._id,
       paymentMethod: "cod",
       subtotalPaise: 10000,
       deliveryPaise: 0,
