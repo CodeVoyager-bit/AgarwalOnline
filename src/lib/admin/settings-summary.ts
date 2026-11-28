@@ -13,10 +13,6 @@ export type HubCard = {
 type HubInput = {
   rules: { cutoffHour: number; freeThresholdPaise: number; blackoutDates: string[]; holidays: number[] };
   areas: { name: string; enabled: boolean; pincodes: string[]; feePaise: number; codEnabled: boolean; codLimitPaise: number }[];
-  patterns: { enabled: boolean }[];
-  upcoming: { enabled: boolean; reserved: number; capacity: number }[];
-  /** Areas with nothing bookable over the next open days. */
-  gapAreas: string[];
   business: { legalName: string; gstin?: string | null; stateName?: string; grievanceName?: string | null };
   stockThreshold: number;
   /** The hour the low-stock email goes out, like "9 PM"; null when it's off. */
@@ -26,7 +22,6 @@ type HubInput = {
   /** IST date, YYYY-MM-DD. */
   today: string;
   weekdays: readonly string[];
-  daysAhead: number;
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -39,14 +34,11 @@ const clock = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
  * stops shoppers checking out called out. Built from what the page already loads.
  */
 export function settingsHub(input: HubInput): HubCard[] {
-  const { rules, areas, patterns, upcoming } = input;
+  const { rules, areas } = input;
   const live = areas.filter((area) => area.enabled);
   const closedAhead = rules.blackoutDates.filter((date) => date >= input.today).length;
   const fees = live.map((area) => area.feePaise);
   const cod = live.filter((area) => area.codEnabled);
-  const paused = patterns.filter((pattern) => !pattern.enabled).length;
-  const open = upcoming.filter((slot) => slot.enabled);
-  const full = open.filter((slot) => slot.reserved >= slot.capacity).length;
   return [
     {
       id: "delivery-rules",
@@ -62,20 +54,6 @@ export function settingsHub(input: HubInput): HubCard[] {
         ...(closedAhead ? [`${plural(closedAhead, "closed date")} coming up`] : []),
       ],
       warnings: [],
-    },
-    {
-      id: "weekly",
-      title: "Delivery times",
-      href: "#weekly",
-      edit: "Change times",
-      lines: [
-        patterns.length ? plural(patterns.length, "weekly delivery time") : "No weekly delivery times yet",
-        ...(paused ? [`${paused} paused`] : []),
-        `${plural(open.length, "slot")} open over the next ${input.daysAhead} days${full ? `, ${full} full` : ""}`,
-      ],
-      warnings: input.gapAreas.length
-        ? [`Nothing to book in ${list(input.gapAreas)}, so shoppers there can’t check out`]
-        : [],
     },
     {
       id: "areas",

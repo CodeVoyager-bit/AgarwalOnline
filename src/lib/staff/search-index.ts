@@ -26,7 +26,6 @@ const under = (parent: Words, en: string, mr: string): Words => ({
   mr: `${parent.mr} › ${mr}`,
 });
 const RULES = under(STORE, "Delivery rules", "वितरणाचे नियम");
-const TIMES = under(STORE, "Delivery times", "वितरणाच्या वेळा");
 const AREAS = under(STORE, "Service areas", "सेवा क्षेत्रे");
 const TAX = under(STORE, "Business and tax", "व्यवसाय व कर");
 const CHECKS = under(STORE, "Checks and search", "तपासणी व शोध");
@@ -129,10 +128,10 @@ const customize: FinderEntry[] = [
   ),
   custom(
     "defaults",
-    "Defaults for new packs, areas, delivery times and offers",
-    "नवीन पॅक, क्षेत्र, वेळा व ऑफरसाठी सुरुवातीची मूल्ये",
+    "Defaults for new packs, areas and offers",
+    "नवीन पॅक, क्षेत्र व ऑफरसाठी सुरुवातीची मूल्ये",
     ["Form defaults", "सुरुवातीची मूल्ये"],
-    ["default", "purchase limit", "default fee", "default capacity", "offer length", "analytics range", "rider pay", "delivery pay", "pay per delivery", "partner pay"],
+    ["default", "purchase limit", "default fee", "offer length", "analytics range", "rider pay", "delivery pay", "pay per delivery", "partner pay"],
     ["सुरुवातीची", "मूल्ये"],
   ),
   custom(
@@ -197,26 +196,6 @@ const settings: FinderEntry[] = [
     permission: "settings:write",
     keywords: ["weekly off", "sunday", "holiday", "closed day", "day off"],
     keywordsMr: ["रविवार", "सुट्टी", "आठवडा"],
-  },
-  {
-    id: "settings.weekly-times",
-    kind: "setting",
-    title: { en: "Weekly delivery times", mr: "आठवड्याच्या वितरण वेळा" },
-    hint: TIMES,
-    href: "/super-admin#weekly",
-    permission: "settings:write",
-    keywords: ["slot", "timing", "schedule", "delivery time", "window", "pause"],
-    keywordsMr: ["वेळ", "स्लॉट", "वितरण"],
-  },
-  {
-    id: "settings.slots",
-    kind: "setting",
-    title: { en: "Upcoming delivery slots", mr: "पुढचे वितरण स्लॉट" },
-    hint: under(STORE, "Upcoming slots", "पुढचे स्लॉट"),
-    href: "/super-admin#slots",
-    permission: "settings:write",
-    keywords: ["slot", "capacity", "booked", "close slot", "reopen", "full", "size"],
-    keywordsMr: ["स्लॉट", "क्षमता", "बुकिंग"],
   },
   {
     id: "settings.areas",
@@ -512,26 +491,6 @@ const actions: FinderEntry[] = [
     keywordsMr: ["क्षेत्र", "पिन", "गाव"],
   },
   {
-    id: "action.add-weekly",
-    kind: "action",
-    title: { en: "Add a weekly delivery time", mr: "आठवड्याची वितरण वेळ जोडा" },
-    hint: TIMES,
-    href: "/super-admin#add-weekly",
-    permission: "settings:write",
-    keywords: ["slot", "timing", "new time", "delivery time"],
-    keywordsMr: ["वेळ", "स्लॉट"],
-  },
-  {
-    id: "action.one-off",
-    kind: "action",
-    title: { en: "Add a one-off delivery time", mr: "एका दिवसासाठी वितरण वेळ जोडा" },
-    hint: TIMES,
-    href: "/super-admin#one-off",
-    permission: "settings:write",
-    keywords: ["single date", "special", "extra slot", "festival", "one day"],
-    keywordsMr: ["एक दिवस", "खास", "वेळ"],
-  },
-  {
     id: "action.reconcile-cash",
     kind: "action",
     title: { en: "Reconcile cash from deliveries", mr: "डिलिव्हरीची रोख रक्कम जुळवा" },
@@ -610,6 +569,7 @@ const pageWords: Record<StaffNavKey, { keywords: string[]; keywordsMr: string[] 
   staff: { keywords: ["staff", "team", "employee", "roles", "access"], keywordsMr: ["कर्मचारी"] },
   approvals: { keywords: ["approve", "pending", "waiting", "price change"], keywordsMr: ["मंजुरी"] },
   audit: { keywords: ["log", "history", "who changed", "activity", "sign ins"], keywordsMr: ["नोंद", "इतिहास"] },
+  pins: { keywords: ["pincode", "pin code", "postal code", "deliver to", "serviceable", "address"], keywordsMr: ["पिन", "पिन कोड"] },
   deliveries: { keywords: ["my deliveries", "stops", "route", "deliver"], keywordsMr: ["डिलिव्हरी"] },
 };
 

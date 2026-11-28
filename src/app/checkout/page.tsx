@@ -8,9 +8,8 @@ import { currentLocale } from "@/lib/i18n";
 import { SignInGate } from "@/components/sign-in-prompt";
 import { AddressPopup } from "@/components/address-popup";
 import { basketFor, deliveryRules } from "@/lib/commerce/service";
-import { earliestDelivery } from "@/lib/commerce/delivery";
-import { dayLabel, ensureSlots, stillBookable } from "@/lib/commerce/slots";
-import { Address, DeliverySlot } from "@/lib/commerce/models";
+import { deliveryPromise } from "@/lib/commerce/delivery";
+import { Address } from "@/lib/commerce/models";
 import { ServiceArea, User } from "@/lib/db/models";
 import { CheckoutForm } from "@/components/checkout-form";
 import { cookies } from "next/headers";
@@ -44,20 +43,13 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
   const addresses = await Address.find({ customerId: user.id });
   const areas = await ServiceArea.find({ enabled: true });
   const rules = await deliveryRules();
-  const now = new Date();
-  const earliest = earliestDelivery(now, rules);
-  await ensureSlots();
-  // only the customer's own areas: a shared "first 100 slots" could leave an area with none
-  const slots = (
-    await DeliverySlot.find({
-      enabled: true,
-      areaId: { $in: [...new Set(addresses.map((address) => String(address.areaId)))] },
-      date: { $gte: earliest },
-      $expr: { $lt: ["$reserved", "$capacity"] },
-    })
-      .sort({ date: 1, startMinutes: 1, label: 1 })
-      .limit(300)
-  ).filter((slot) => stillBookable(slot, now));
+  // when it arrives, or nothing while the shop has no delivery day open
+  let delivery: ReturnType<typeof deliveryPromise> | undefined;
+  try {
+    delivery = deliveryPromise(new Date(), rules);
+  } catch {
+    delivery = undefined;
+  }
   const options = addresses.flatMap((a) => {
     const area = areas.find(
       (s) => String(s._id) === String(a.areaId) && s.pincodes.includes(a.pin),
@@ -140,22 +132,8 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
         <CheckoutForm
           onlineEnabled={paymentsEnabled()}
           addresses={options}
-          slots={slots
-            .filter(
-              (s) =>
-                !rules.blackoutDates.includes(s.date) &&
-                !rules.holidays.includes(
-                  new Date(`${s.date}T00:00:00Z`).getUTCDay(),
-                ),
-            )
-            .map((s) => ({
-              id: String(s._id),
-              areaId: String(s.areaId),
-              // "Today · 4:00 PM – 7:00 PM" instead of "2026-09-30 · …"
-              label: `${dayLabel(s.date, now)} · ${s.label}`,
-              day: dayLabel(s.date, now),
-              time: s.label as string,
-            }))}
+          delivery={delivery}
+          cutoffHour={rules.cutoffHour}
           subtotal={subtotal}
           promotionDiscount={quote.promotionDiscountPaise}
           promotionName={quote.appliedPromotion?.name}

@@ -1,3 +1,4 @@
+import { isValidObjectId } from "mongoose";
 import { AuditLog, User } from "@/lib/db/models";
 import { connectDB } from "@/lib/db/connect";
 import { auditLabel } from "@/lib/audit-labels";
@@ -20,7 +21,8 @@ export async function RecordHistory({
     .select("actorId action at");
   if (!entries.length) return null;
   const actors = await User.find({
-    _id: { $in: [...new Set(entries.map((entry) => String(entry.actorId)))] },
+    // an entry made without a staff member has no id to look up: asking for "undefined" threw and broke the whole page
+    _id: { $in: [...new Set(entries.map((entry) => String(entry.actorId)))].filter((id) => isValidObjectId(id)) },
   }).select("name");
   const names = new Map(actors.map((actor) => [String(actor._id), actor.name]));
   return (

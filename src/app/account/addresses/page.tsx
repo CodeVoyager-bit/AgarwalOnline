@@ -9,6 +9,7 @@ import Link from "next/link";
 import { User } from "@/lib/db/models";
 import { ClaimPhone } from "@/components/claim-phone";
 import { PolicyNotice } from "@/components/policy-notice";
+import { DeliveringNote, PinSelect, type PinArea } from "@/components/address-pin-field";
 export const metadata = { title: "Saved addresses", robots: { index: false } };
 export default async function Addresses({
   searchParams,
@@ -26,7 +27,13 @@ export default async function Addresses({
           newAccount: !(await User.exists({ phone: newest.phone, _id: { $ne: user.id } })),
         }
       : undefined;
-  const areas = await ServiceArea.find({ enabled: true });
+  // no service area to pick: the PIN code (a dropdown of the PINs we deliver to) says which area it is
+  const pinAreas: PinArea[] = (await ServiceArea.find({ enabled: true })).map((area) => ({
+    id: String(area._id),
+    name: area.name,
+    pincodes: [...area.pincodes],
+  }));
+  const taking = pinAreas.some((area) => area.pincodes.length > 0);
   return (
     <section className="page-container">
       <div className="workspace-heading">
@@ -51,6 +58,7 @@ export default async function Addresses({
               <ActionForm action={addressAction} submit="Update address">
                 <input type="hidden" name="operation" value="update" />
                 <input type="hidden" name="addressId" value={String(a._id)} />
+                <DeliveringNote areas={pinAreas} />
                 <label>
                   Recipient name
                   <input name="name" defaultValue={a.name} required />
@@ -68,25 +76,7 @@ export default async function Addresses({
                     required
                   />
                 </label>
-                <label>
-                  Service area
-                  <select name="areaId" defaultValue={String(a.areaId)}>
-                    {areas.map((area) => (
-                      <option value={String(area._id)} key={String(area._id)}>
-                        {area.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  PIN code
-                  <input
-                    name="pin"
-                    defaultValue={a.pin}
-                    pattern="[0-9]{6}"
-                    required
-                  />
-                </label>
+                <PinSelect areas={pinAreas} defaultPin={a.pin} />
                 <label>
                   Delivery instructions
                   <textarea
@@ -113,10 +103,11 @@ export default async function Addresses({
         </div>
         <div className="panel">
           {/* the heading says what the card can do: no delivery areas open means no new addresses */}
-          <h2>{areas.length ? "Add an address" : "New addresses paused"}</h2>
-          {areas.length ? (
+          <h2>{taking ? "Add an address" : "New addresses paused"}</h2>
+          {taking ? (
             <ActionForm action={addressAction} submit="Save address">
               <input type="hidden" name="operation" value="create" />
+              <DeliveringNote areas={pinAreas} />
               <label>
                 Recipient name
                 <input name="name" minLength={2} maxLength={80} required />
@@ -139,20 +130,7 @@ export default async function Addresses({
                 House, building, street
                 <input name="line" minLength={8} maxLength={250} required />
               </label>
-              <label>
-                Service area
-                <select name="areaId">
-                  {areas.map((a) => (
-                    <option value={String(a._id)} key={String(a._id)}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                PIN code
-                <input name="pin" pattern="[0-9]{6}" maxLength={6} required />
-              </label>
+              <PinSelect areas={pinAreas} />
               <label>
                 Delivery instructions
                 <textarea name="instructions" maxLength={300} />

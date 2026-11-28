@@ -16,7 +16,6 @@ import {
   InventoryItem,
   ServiceArea,
 } from "../../src/lib/db/models";
-import { DeliverySlot } from "../../src/lib/commerce/models";
 import { Promotion } from "../../src/lib/promotions/models";
 
 const uri = "mongodb://127.0.0.1:27028/ags_test_e2e?replicaSet=ags-local";
@@ -68,18 +67,12 @@ test.beforeAll(async () => {
     maxQuantity: 10,
   });
   await InventoryItem.create({ variantId: variant._id, onHand: 40 });
-  const area = await ServiceArea.create({
+  await ServiceArea.create({
     key: "fictional-e2e",
     name: "Fictional test area",
     enabled: true,
     pincodes: ["999999"],
     feePaise: 3000,
-  });
-  await DeliverySlot.create({
-    areaId: area._id,
-    date: "2099-01-01",
-    label: "4:00 PM – 7:00 PM",
-    capacity: 5,
   });
   const passwordHash = await bcrypt.hash(PASSWORD, 12);
   const staff = await User.create([
@@ -175,22 +168,21 @@ test("whole journey: sign up, shop, pay, pack, deliver, reconcile", async ({ bro
   await page.getByLabel("Recipient name").fill("Fictional Neighbour");
   await page.getByLabel("Mobile number").fill("9000000088");
   await page.getByLabel("House, building, street").fill("Fictional House 1, Test Street");
-  await page.getByLabel("PIN code").fill("999999");
+  await page.getByLabel("PIN code").selectOption("999999");
   await page.getByRole("button", { name: "Save address" }).click();
   await expect(page.locator(".success-message")).toContainText("Address saved");
   await shot(page, "addresses-populated");
 
   await page.goto("/checkout");
-  // checkout shows two days of times; later days open with "Show more times"
-  const moreTimes = page.getByRole("button", { name: /^Show more times/ });
-  if (await moreTimes.isVisible()) await moreTimes.click();
-  await page.getByRole("radio", { name: "Thu, 1 Jan · 4:00 PM – 7:00 PM" }).check();
+  // no time to pick: checkout says when to expect it
+  await expect(page.locator(".delivery-eta")).toContainText(/Expected delivery: (today|tomorrow)/);
   await shot(page, "checkout-populated");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Confirm Cash on Delivery order" }).click();
   await expect(page).toHaveURL(/\/account\/orders\/[a-f0-9]+/);
   const orderUrl = page.url();
   await expect(page.getByText(/^Status: Order placed$/i)).toBeVisible();
+  await expect(page.getByText(/^Expected (today|tomorrow), as soon as possible$/)).toBeVisible();
   await shot(page, "order-detail-placed");
 
   // --- the account now has history ---------------------------------------

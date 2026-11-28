@@ -13,7 +13,6 @@ import {
   InventoryItem,
   ServiceArea,
 } from "../../src/lib/db/models";
-import { DeliverySlot } from "../../src/lib/commerce/models";
 import { Promotion } from "../../src/lib/promotions/models";
 
 const uri = "mongodb://127.0.0.1:27028/ags_test_e2e?replicaSet=ags-local";
@@ -51,14 +50,13 @@ test.beforeAll(async () => {
     maxQuantity: 10,
   });
   await InventoryItem.create({ variantId: variant._id, onHand: 40 });
-  const area = await ServiceArea.create({
+  await ServiceArea.create({
     key: "fictional-e2e",
     name: "Fictional test area",
     enabled: true,
     pincodes: ["999999"],
     feePaise: 3000,
   });
-  await DeliverySlot.create({ areaId: area._id, date: "2099-01-01", label: "4:00 PM – 7:00 PM", capacity: 5 });
   const owner = await User.create({
     phone: "9000000083",
     name: "Fictional Owner",
@@ -141,15 +139,15 @@ test("a new shopper signs up and adds an address from checkout popups, then uses
   await expect(where.getByLabel("Mobile number")).toHaveValue("9000000077");
   await where.getByLabel("Recipient name").fill("New Shopper");
   await where.getByLabel("House, building, street").fill("Fictional House 7, Test Street");
-  await where.getByLabel("PIN code").fill("111111");
-  await expect(where).toContainText("We don’t deliver to PIN 111111 yet");
+  // where we deliver is said, not asked; the PIN code is picked from the ones we deliver to
+  await expect(where.locator(".delivering-note")).toContainText("Delivering in Fictional test area");
+  await expect(where.getByLabel("PIN code").locator('option[value="111111"]')).toHaveCount(0);
   await shot(page, "address-popup");
-  await where.getByLabel("PIN code").fill("999999");
-  await expect(where.getByLabel("Area")).toHaveValue(/[a-f0-9]{24}/);
+  await where.getByLabel("PIN code").selectOption("999999");
   await where.getByRole("button", { name: "Save address & continue" }).click();
   await expect(where).toBeHidden();
   await expect(page.getByLabel("Delivery address")).toContainText("New Shopper — Fictional House 7, Test Street, 999999");
-  await expect(page.getByRole("group", { name: "Delivery time" })).toBeVisible();
+  await expect(page.locator(".delivery-eta")).toContainText("Expected delivery:");
   await shot(page, "checkout-after-address");
 
   // a basket big enough for LOCAL10: apply it from the list, then take it off again

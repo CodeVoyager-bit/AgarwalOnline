@@ -11,7 +11,7 @@ import { shopSettings } from "@/lib/settings/shop";
 import { ActionForm } from "@/components/action-form";
 import { When } from "@/components/when";
 import { roundByDay } from "@/lib/operations/stops";
-import { istDate } from "@/lib/commerce/delivery";
+import { istDate, ASAP_WINDOW } from "@/lib/commerce/delivery";
 import { PageHeading } from "@/components/page-heading";
 import { RefreshOnFocus } from "@/components/refresh-on-focus";
 import { RefreshStaffCounts } from "@/components/refresh-staff-counts";
@@ -50,7 +50,7 @@ export default async function Delivery({
       assignedTo: user.id,
       orderStatus: "confirmed",
       deliveryStatus: { $in: ["assigned", "out-for-delivery", "attempted"] },
-    }).select("number deliveryDate deliveryWindow deliveryStatus totalPaise paymentMethod address"),
+    }).select("number deliveryDate deliveryWindow deliveryStatus totalPaise paymentMethod address createdAt"),
     Order.find({ assignedTo: user.id, deliveryStatus: "delivered" })
       .select("number deliveryDate totalPaise paymentMethod")
       .sort({ updatedAt: -1 })
@@ -127,7 +127,9 @@ export default async function Delivery({
                       {o.address.line && <small className="stop-address">{o.address.line}</small>}
                       <small>
                         {o.address.areaName ? `${o.address.areaName} · ` : ""}
-                        {noBreakTimes(o.deliveryWindow)} · <span className="nowrap">{o.number}</span>
+                        {/* only an order placed for a time slot, before slots went, has a time to say */}
+                        {o.deliveryWindow && o.deliveryWindow !== ASAP_WINDOW ? `${noBreakTimes(o.deliveryWindow)} · ` : ""}
+                        <span className="nowrap">{o.number}</span>
                       </small>
                     </span>
                     <StatusPill value={o.deliveryStatus} />
@@ -213,10 +215,12 @@ export default async function Delivery({
             const cashNow = unsettled.get(String(o._id));
             return (
               <li key={String(o._id)}>
-                {/* delivered: its page is for the stops still to make, so the number only */}
-                <strong>{o.number}</strong>
+                <Link href={`/delivery/orders/${o._id}`}>
+                  <strong>{o.number}</strong> · View details
+                </Link>
                 <small>
                   {o.deliveryDate ? dayLabel(o.deliveryDate) : ""}
+                  {o.paymentMethod !== "cod" && " · Paid online"}
                   {o.paymentMethod === "cod" && upiOrders.has(String(o._id)) && ` · ${formatPrice(o.totalPaise)} paid by UPI`}
                   {o.paymentMethod === "cod" &&
                     !upiOrders.has(String(o._id)) &&

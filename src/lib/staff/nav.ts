@@ -22,6 +22,7 @@ export type StaffNavKey =
   | "staff"
   | "approvals"
   | "audit"
+  | "pins"
   | "deliveries";
 export type StaffGroupKey = "today" | "products" | "customers" | "money" | "schools" | "setup" | "delivery";
 export type StaffNavItem = {
@@ -95,6 +96,8 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { key: "staff", href: "/super-admin/staff", permission: "staff:manage" },
       { key: "approvals", href: "/super-admin/approvals", permission: "approval:review", count: "approvals" },
       { key: "audit", href: "/super-admin/audit", permission: "audit:read" },
+      // the PIN codes customers pick from on the address form: the owner and admins keep the list
+      { key: "pins", href: "/admin/pin-codes", permission: "area:pins" },
     ],
   },
   {

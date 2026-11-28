@@ -235,3 +235,9 @@
   /* a small phone scrolls the four roles: "Add to team" stays pinned at the sheet's foot, never below the screen */
   .role-sheet > .primary-button { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 10px var(--surface), 0 34px 0 14px var(--surface); }
 }
+
+/* ---------- Delivery PIN codes (/admin/pin-codes) ---------- */
+.pin-add { margin-bottom: 16px; }
+.pin-add h2 { margin: 0 0 12px; font-size: 1.05rem; }
+.pin-add-form { max-width: 380px; }
+.pin-add-area { margin: -4px 0 0; }

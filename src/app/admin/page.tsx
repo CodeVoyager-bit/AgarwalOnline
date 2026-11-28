@@ -7,8 +7,9 @@ import { Order } from "@/lib/commerce/models";
 import { InventoryItem } from "@/lib/db/models";
 import { CODCollection } from "@/lib/operations/models";
 import { RefreshOnFocus } from "@/components/refresh-on-focus";
-import { ensureSlots, slotGaps } from "@/lib/commerce/slots";
-import { CalendarClock, ChevronDown, CircleCheck, Inbox, Plus } from "lucide-react";
+import { dayLabel } from "@/lib/commerce/slots";
+import { ASAP_WINDOW } from "@/lib/commerce/delivery";
+import { ChevronDown, CircleCheck, Inbox, Plus } from "lucide-react";
 import { formatIst, formatPrice, methodLabel, noBreakTimes } from "@/lib/display";
 import { PageHeading } from "@/components/page-heading";
 import { Popover } from "@/components/popover";
@@ -84,9 +85,7 @@ export default async function Admin({
   const now = new Date();
   const todayStart = startOfTodayIST(now);
   const yesterdayStart = new Date(todayStart.getTime() - 86400000);
-  await ensureSlots();
-
-  const [orders, counts, today, yesterday, lowStock, lowCount, cashOpen, queues, gaps] = await Promise.all([
+  const [orders, counts, today, yesterday, lowStock, lowCount, cashOpen, queues] = await Promise.all([
     Order.find({ ...(filter ? FILTERS[filter].match : {}), ...search }).sort({ createdAt: -1 }).limit(50),
     Promise.all(shownFilters.map((key) => Order.countDocuments(FILTERS[key].match))),
     takings(todayStart, now),
@@ -105,7 +104,6 @@ export default async function Admin({
     InventoryItem.countDocuments(LOW_STOCK),
     CODCollection.find({ reconciledAt: null }).select("collectedPaise"),
     loadQueues(user.roles, now),
-    slotGaps(now),
   ]);
   const cash = cashOpen.reduce((sum, item) => sum + item.collectedPaise, 0);
   // what needs someone now, oldest first; the queues with nothing waiting fold into one line
@@ -150,20 +148,6 @@ export default async function Admin({
           </div>
         }
       />
-      {gaps.areas.length > 0 && gaps.date && (
-        <p className="notice slot-gap" role="status">
-          <CalendarClock size={16} aria-hidden="true" />
-          <span>
-            No delivery times to book in <strong>{gaps.areas.join(", ")}</strong> over the next two
-            open days, so shoppers there can’t check out.{" "}
-            {owner ? (
-              <Link href="/super-admin#weekly">Add delivery times</Link>
-            ) : (
-              "Ask the owner to add delivery times."
-            )}
-          </span>
-        </p>
-      )}
       <section className="panel needs-you" id="needs-you" tabIndex={-1} aria-labelledby="needs-you-title">
         <div className="panel-heading">
           <div>
@@ -268,7 +252,7 @@ export default async function Admin({
           <DataTable
             bare
             rowsOnPhone
-            caption="Orders with customer, delivery window, status and total"
+            caption="Orders with customer, expected delivery, status and total"
             exportName="Orders"
             rows={orders}
             rowKey={(order) => String(order._id)}
@@ -287,7 +271,13 @@ export default async function Admin({
               {
                 header: "Delivery",
                 phone: "hide",
-                cell: (order) => noBreakTimes(`${order.deliveryDate} · ${order.deliveryWindow}`),
+                // the day it's expected, with the time for an order placed for one before slots went
+                cell: (order) => {
+                  const day = order.deliveryDate ? dayLabel(order.deliveryDate) : "—";
+                  const time = order.deliveryWindow && order.deliveryWindow !== ASAP_WINDOW ? order.deliveryWindow : "";
+                  return noBreakTimes(time ? `${day} · ${time}` : day);
+                },
+                text: (order) => `${order.deliveryDate ?? ""} · ${order.deliveryWindow ?? ""}`,
               },
               {
                 header: "Order status",

@@ -28,7 +28,7 @@ export const privacyDoc: LegalBuilder = {
               ["Your account", "Name, mobile number, email, password (stored only as a one-way hash, never readable), your preferred payment method and what to do if an item is unavailable."],
               ["Google sign-in", "If you choose it: the name, email address, profile picture link and account ID Google shares with us, and the sign-in tokens Google issues for your account."],
               ["Delivery addresses", "Recipient's name, mobile number, address, landmark, PIN code and delivery instructions."],
-              ["Orders", "Items, prices, offer used, delivery time, payment method, order and delivery status, and the version of our Terms you agreed to. The delivery code isn't stored: it is worked out from the order whenever it is shown or checked."],
+              ["Orders", "Items, prices, offer used, expected delivery day, payment method, order and delivery status, and the version of our Terms you agreed to. The delivery code isn't stored: it is worked out from the order whenever it is shown or checked."],
               ["Support and complaints", "Chat messages, complaint and return details, and photos you upload."],
               ["Reviews and ratings", "Product reviews (shown publicly), order ratings and comments (seen only by the store)."],
               ["Shared lists", "List names, items and who added them."],

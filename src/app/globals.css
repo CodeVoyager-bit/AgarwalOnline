@@ -143,7 +143,7 @@ body {
 body > main { flex: 1 0 auto; }
 a { color: inherit; text-decoration: none; transition: color var(--fast); }
 a:hover { color: var(--accent); }
-p a, li a, td a, .muted a { color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+p a, li a, td a, .muted a, .checkbox-label a { color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 svg { flex-shrink: 0; }
 button { font: inherit; color: inherit; }
 button:not(:disabled) { cursor: pointer; }
@@ -1186,6 +1186,29 @@ tbody tr:hover { background: var(--canvas); }
 .product-title-row .wishlist-control { position: static; }
 .product-title-row .wishlist-control button { display: inline-flex; gap: 6px; width: auto; min-height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); background: transparent; font-size: 0.85rem; font-weight: 600; }
 .product-title-row .wishlist-control button span { display: inline; }
+/* Save and Share side by side at the right of the title row (they wrap under the category when narrow) */
+.product-title-actions { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* the signed-in "Save to…" menu opens from the group's right edge (the page's), not from Save, which now has Share
+   to its right: from Save it ran off the left edge of a phone */
+.product-title-actions .save-menu { position: static; }
+/* closed, its panel isn't laid out at all: a closed <details> still lays out its hidden content, pinned to Save */
+.product-title-actions .save-menu:not([open]) .popover-panel { display: none; }
+.product-share-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: transparent; color: var(--ink); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.product-share-button:hover { border-color: var(--ink); background: var(--brand-soft); }
+.product-share-button:focus-visible { outline: none; box-shadow: var(--ring); }
+/* the sheet that opens on a computer: the product, then WhatsApp, Copy link and the browser's own list */
+.product-share-preview { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.product-share-preview img { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: var(--r-sm); }
+.product-share-preview span { display: grid; gap: 2px; min-width: 0; }
+.product-share-preview strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product-share-preview small { color: var(--muted); }
+.product-share-options { display: grid; gap: 8px; }
+.product-share-option { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--canvas); color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.product-share-option:hover { border-color: var(--ink); background: var(--brand-soft); }
+.product-share-option:focus-visible { outline: none; box-shadow: var(--ring); }
+.product-share-option.is-whatsapp { border-color: var(--success); color: var(--success); }
+.product-share-link { display: grid; gap: 4px; margin-top: 12px; font-size: 0.85rem; font-weight: 600; }
+.product-share-link input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--canvas); font: inherit; font-size: 0.85rem; }
 .product-detail h1 { margin: 8px 0 6px; }
 .product-detail .description { max-width: 58ch; color: var(--ink-2); font-size: 1.05rem; }
 .product-assurance-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 22px; }
@@ -2328,14 +2351,9 @@ table.order-lines { min-width: 0; font-size: 0.92rem; }
 .pay-choices { display: grid; gap: 8px; }
 .pay-choices .checkbox-label { min-height: 56px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r); cursor: pointer; }
 .pay-choices .checkbox-label:has(:checked) { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
-/* delivery times: warning when an area has nothing to book, from/to side by side, row actions */
-.notice.slot-gap { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 16px; }
-.notice.slot-gap svg { flex: none; margin-top: 2px; }
+/* settings and list pages: a section's button and subheadings, row actions */
 .settings-intro .primary-button { margin-top: 12px; }
 .subheading { margin: 20px 0 10px; font-size: 1rem; }
-.time-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.one-off { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-.one-off > summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; cursor: pointer; }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .nowrap { white-space: nowrap; }
 /* a customer's orders: on "Your orders" and, the latest five, on the account page */
@@ -3516,25 +3534,12 @@ li .school-row-item { text-decoration: none; }
 .load-more { display: flex; justify-content: center; margin: 28px 0 32px; }
 .load-more .secondary-button { min-height: 48px; padding-inline: 28px; }
 
-/* Checkout: delivery times as buttons, grouped by day */
-.slot-picker { display: grid; gap: 0; min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
-.slot-picker legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
-.slot-day { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-.slot-day:first-of-type { border-top: 0; }
-/* later days fold away under "Show more times" (the grid above would otherwise override hidden) */
-.slot-day[hidden] { display: none; }
-.slot-more { display: inline-flex; align-items: center; justify-content: center; gap: 6px; justify-self: start; min-height: 44px; margin-top: 4px; padding: 0 18px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--paper); color: var(--link); font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; }
-.slot-more:hover { border-color: var(--ink); color: var(--ink); }
-.slot-more:focus-visible { outline: 0; box-shadow: var(--ring); }
-.slot-day-name { padding-top: 10px; font-weight: 600; }
-.slot-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.slot-option { position: relative; display: inline-flex; }
-/* the real radio covers its button, so a tap anywhere on it picks the time */
-.slot-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.slot-option span[aria-hidden] { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--paper); font-size: 0.92rem; font-weight: 600; white-space: nowrap; }
-.slot-option:hover span[aria-hidden] { border-color: var(--ink); }
-.slot-option input:checked + span { border-color: var(--ink); background: var(--ink); color: var(--canvas); }
-.slot-option input:focus-visible + span { box-shadow: var(--ring); }
+/* Checkout: when the order arrives (expected-delivery.tsx) */
+.delivery-eta { display: flex; align-items: flex-start; gap: 12px; margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r); background: var(--success-bg); color: var(--success); }
+.delivery-eta svg { flex: none; margin-top: 1px; }
+.delivery-eta p { display: grid; gap: 2px; min-width: 0; margin: 0; }
+.delivery-eta strong { font-size: 1rem; }
+.delivery-eta span { font-size: 0.88rem; }
 
 /* Search: recent and popular searches before typing, and the microphone */
 .search-start { display: grid; gap: 14px; padding: 12px 14px 14px; }
@@ -3544,6 +3549,19 @@ li .school-row-item { text-decoration: none; }
 .search-popover .search-chips a { justify-content: flex-start; gap: 6px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font-size: 0.88rem; }
 .search-popover .search-chips a:hover, .search-popover .search-chips a:focus-visible { border-color: var(--ink); background: var(--brand-soft); }
 .search-chips svg { flex: none; color: var(--muted); }
+/* suggestions read as buttons, not as links in running text (the site-wide "li a" rule underlines and colours those) */
+.search-popover li a { color: var(--ink); font-weight: 500; text-decoration: none; }
+/* recent searches: a row each, with its own remove button */
+.search-recent { display: grid; margin: 4px 0 0; padding: 0; list-style: none; }
+.search-recent li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.search-recent li:last-child { border-bottom: 0; }
+.search-popover .search-recent a { flex: 1 1 auto; min-width: 0; justify-content: flex-start; gap: 10px; min-height: 44px; padding: 6px 8px; }
+.search-recent a svg { flex: none; color: var(--muted); }
+.search-recent a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-recent-remove { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; }
+.search-recent-remove:hover, .search-recent-remove:focus-visible { background: var(--brand-soft); color: var(--ink); }
+.search-recent-remove:focus-visible { outline: none; box-shadow: var(--ring); }
+.search-scrim { display: none; }
 .search .search-voice { color: var(--ink); }
 .search .search-voice.is-listening { background: var(--danger); color: var(--paper); animation: listen-pulse 1.2s ease-in-out infinite; }
 @keyframes listen-pulse { 50% { box-shadow: 0 0 0 6px var(--danger-bg); } }
@@ -3626,14 +3644,14 @@ table.slip-lines { width: 100%; min-width: 0; margin: 16px 0; border-collapse: c
   .variant-card:only-child .product-stepper button { width: 42px; }
   .variant-card:only-child .product-add { padding-inline: 16px; }
   .variant-card:only-child .product-limit { display: none; }
-  .slot-day { grid-template-columns: 1fr; gap: 6px; }
-  .slot-day-name { padding-top: 0; }
-  /* two times to a row: "10 AM – 1 PM" fits half a phone */
-  .slot-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .slot-option span[aria-hidden] { justify-content: center; width: 100%; padding: 0 8px; white-space: nowrap; }
-  .slot-more { justify-self: stretch; }
   .search-popover .search-chips a { min-height: 44px; }
   .search-start-head .text-button { min-height: 44px; }
+  /* Suggestions on a phone use the whole width under the header, not just the search box beside Back:
+     its 320px minimum ran them off the right edge of a ~360px phone. The page below is dimmed, and a tap
+     on it closes them. The header (sticky) is what they're placed against. */
+  .header .smart-search { position: static; }
+  .header .search-popover { left: 8px; right: 8px; top: calc(100% + 6px); min-width: 0; max-height: min(65vh, 520px); overflow-y: auto; overscroll-behavior: contain; }
+  .header .search-scrim { display: block; position: absolute; top: 100%; left: 0; right: 0; z-index: calc(var(--z-popover) - 1); height: 100vh; height: 100dvh; background: rgba(15, 23, 42, 0.35); animation: fade-in var(--fast) var(--ease); }
   .packing-slip { padding: 18px; }
   .slip-head h1 { font-size: 1.45rem; }
   .slip-when { justify-items: start; text-align: left; }
@@ -4162,3 +4180,11 @@ details.faq-item > p { max-width: 68ch; margin: 0 0 18px; color: var(--ink-2); l
   /* inside the 404 card the aisles wrap instead of swiping */
   .notfound-aisles { flex-wrap: wrap; margin: 16px 0 0; padding: 0; overflow: visible; mask-image: none; }
 }
+
+/* ---------- Address forms: "Delivering in …" and the PIN code list (address-pin-field.tsx) ---------- */
+/* where we deliver, in place of a service-area question: the PIN code the customer picks says which area */
+/* with .form-stack: the checkout pop-up sits inside .empty-state, whose grey paragraphs would win */
+.form-stack > .delivering-note { display: inline-flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin: 0; padding: 6px 12px; border-radius: var(--r-pill); background: var(--brand-tint); color: var(--brand); font-size: 0.85rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.delivering-note svg { flex: none; }
+/* a saved address whose PIN code came off the list: the line under the dropdown says why it's empty */
+.form-stack > .pin-gone { margin-top: -8px; }

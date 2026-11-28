@@ -12,8 +12,6 @@ export type LegalArea = {
   feePaise: number;
   codEnabled: boolean;
   codLimitPaise: number;
-  /** The area's weekly delivery windows, e.g. days [1..6] at "10:00 AM – 1:00 PM". */
-  times: { days: number[]; window: string }[];
 };
 
 /** What the policies quote from Store settings, so they never promise something the shop has changed. */

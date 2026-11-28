@@ -11,10 +11,10 @@ import { PolicyNotice } from "@/components/policy-notice";
 import { operationAction } from "@/lib/operations/actions";
 import { evidenceAction } from "@/lib/evidence/actions";
 import { UploadedEvidence } from "@/lib/evidence/models";
-import { DeliveryAttempt } from "@/lib/operations/models";
+import { codMethodOf, DeliveryAttempt } from "@/lib/operations/models";
 import { PhotoInput } from "@/components/photo-input";
 import { When } from "@/components/when";
-import { formatPrice, noBreakTimes } from "@/lib/display";
+import { formatPrice, noBreakTimes, paymentLabel } from "@/lib/display";
 import { inBagOf, lineNotes, type PackedLine } from "@/lib/operations/packing";
 import { taxProfile } from "@/lib/tax/profile";
 import { doorUpi } from "@/lib/settings/shop";
@@ -35,6 +35,50 @@ function PhotoForm({ id, purpose, label }: { id: string; purpose: "delivery" | "
   );
 }
 
+/** A past delivery, to look back on: nothing to do here, and no phone number once the parcel is handed over. */
+function Delivered({ o, codMethod }: { o: InstanceType<typeof Order>; codMethod?: "cash" | "upi" }) {
+  return (
+    <section className="page-container">
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <Link href="/delivery">My deliveries</Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span aria-current="page">{o.number}</span>
+      </nav>
+      <PageHeading eyebrow="Delivered" title={o.number} />
+      <div className="panel">
+        <h2>{o.address.name}</h2>
+        <p>
+          {o.address.line}
+          <br />
+          {[o.address.areaName, o.address.pin].filter(Boolean).join(" · ")}
+        </p>
+        <p>
+          {o.deliveryDate ? dayLabel(o.deliveryDate) : ""} · {noBreakTimes(o.deliveryWindow)}
+          {o.bill?.issuedAt && (
+            <>
+              <br />
+              Delivered <When at={o.bill.issuedAt} />
+            </>
+          )}
+        </p>
+        <h3>In the parcel</h3>
+        <ul className="parcel-list">
+          {o.items.map((i: PackedLine & { variantId: string }) => (
+            <li key={String(i.variantId)}>
+              {inBagOf(i) ? `${inBagOf(i)} × ` : ""}
+              {i.name} · {i.label}
+            </li>
+          ))}
+        </ul>
+        <h3>Payment</h3>
+        <p>
+          <strong>{formatPrice(o.totalPaise)}</strong> · {paymentLabel({ ...o.toObject(), codMethod })}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export default async function DeliveryOrder({
   params,
 }: {
@@ -46,10 +90,13 @@ export default async function DeliveryOrder({
   const o = await Order.findOne({
     _id: id,
     assignedTo: user.id,
-    orderStatus: "confirmed",
-    deliveryStatus: { $in: ["assigned", "out-for-delivery", "attempted"] },
+    $or: [
+      { orderStatus: "confirmed", deliveryStatus: { $in: ["assigned", "out-for-delivery", "attempted"] } },
+      { deliveryStatus: "delivered" },
+    ],
   });
   if (!o) notFound();
+  if (o.deliveryStatus === "delivered") return <Delivered o={o} codMethod={await codMethodOf(o)} />;
   const [evidence, lastAttempt, shop] = await Promise.all([
     UploadedEvidence.find({ orderId: o._id }).sort({ createdAt: -1 }),
     o.deliveryStatus === "attempted" ? DeliveryAttempt.findOne({ orderId: o._id }).sort({ at: -1 }) : null,

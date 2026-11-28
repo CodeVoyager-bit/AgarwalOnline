@@ -7,7 +7,6 @@ import {
   OrderTimelineEvent,
   InventoryReservation,
   InventoryMovement,
-  DeliverySlot,
 } from "../commerce/models";
 import { objectId } from "../commerce/service";
 import { billSeller } from "../commerce/bill";
@@ -597,7 +596,7 @@ export async function savePacking(
       decisions[index].waiting ? [waitingLabel(line, decisions[index])] : [],
     );
     const complete = !waiting.length;
-    // an empty bag is a cancelled order, and cancelling also frees the delivery slot
+    // an empty bag is a cancelled order
     if (complete && decisions.every((d) => d.packed + d.substituteQuantity === 0))
       throw Error(
         "Nothing is packed for this order. If none of it is in the shop, cancel the order instead.",
@@ -792,7 +791,7 @@ function riderFixed(order: OrderDoc) {
 }
 
 /**
- * The store calls an order off before it leaves the shop. Its stock, delivery slot and offer are
+ * The store calls an order off before it leaves the shop. Its stock and offer are
  * freed exactly once (a second attempt finds the order already cancelled inside the same
  * transaction), it comes off any rider (who is told, in case they already have the parcel), and
  * the customer is told why.
@@ -822,11 +821,6 @@ export async function cancelByStore(actorId: string, input: unknown) {
       riderId: order.assignedTo ? String(order.assignedTo) : undefined,
     };
     const units = await releaseStock(order, actorId, session);
-    await DeliverySlot.updateOne(
-      { _id: order.slotId, reserved: { $gte: 1 } },
-      { $inc: { reserved: -1 } },
-      { session },
-    );
     const offerReturned = await returnOffer(order._id, session);
     if (order.deliveryStatus === "assigned")
       await takeOffRider(order, actorId, session, "Order cancelled; taken off the rider");
@@ -921,8 +915,7 @@ export async function retryDelivery(actorId: string, input: unknown) {
 
 /**
  * "Returned to shop": the parcel from a delivery that didn't go through is back on the shelf.
- * Its stock goes back on sale and the order is closed as cancelled. The delivery slot is not
- * given back: the run in it already happened.
+ * Its stock goes back on sale and the order is closed as cancelled.
  */
 export async function returnToShop(actorId: string, input: unknown) {
   await actor(actorId, "order:manage");

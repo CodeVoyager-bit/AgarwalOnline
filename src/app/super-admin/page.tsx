@@ -1,10 +1,7 @@
-import { Suspense } from "react";
-import { LiveFilter } from "@/components/filter-live";
 import Link from "next/link";
 import mongoose from "mongoose";
 import {
   BellRing,
-  CalendarClock,
   Code2,
   ChevronLeft,
   ChevronRight,
@@ -27,21 +24,10 @@ import {
 import { requirePage } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/auth/permissions";
 import { ServiceArea, SearchSynonym } from "@/lib/db/models";
-import { DeliverySlot, SlotPattern, SystemSetting } from "@/lib/commerce/models";
+import { SystemSetting } from "@/lib/commerce/models";
 import { deliveryRules } from "@/lib/commerce/service";
 import { istDate } from "@/lib/commerce/delivery";
-import {
-  DAYS_AHEAD,
-  TIME_CHOICES,
-  WEEKDAYS,
-  clock,
-  dayLabel,
-  daysLabel,
-  ensureSlots,
-  slotGaps,
-  stillBookable,
-  windowLabel,
-} from "@/lib/commerce/slots";
+import { WEEKDAYS } from "@/lib/commerce/slots";
 import { paymentsEnabled } from "@/lib/payments/provider";
 import { formatPrice } from "@/lib/display";
 import { ActionForm } from "@/components/action-form";
@@ -52,9 +38,6 @@ import { StatusPill } from "@/components/status-pill";
 import { RecordHistory } from "@/components/record-history";
 import {
   serviceAreaAction,
-  slotAction,
-  slotAdjustAction,
-  slotPatternAction,
   rulesAction,
   synonymAction,
   stockThresholdAction,
@@ -72,44 +55,6 @@ import { PhoneInput } from "@/components/phone-input";
 import { SECTION_KEYS, shopSettings, type SectionKey } from "@/lib/settings/shop";
 import { themeOf } from "@/lib/settings/themes";
 export const metadata = { title: "Settings", robots: { index: false } };
-
-function TimeSelect({ name, label, defaultValue }: { name: string; label: string; defaultValue: number }) {
-  return (
-    <label>
-      {label}
-      <select name={name} defaultValue={defaultValue}>
-        {TIME_CHOICES.map((minutes) => (
-          <option key={minutes} value={minutes}>
-            {clock(minutes)}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function DayPicker({ checked }: { checked: number[] }) {
-  return (
-    <fieldset className="day-picker">
-      <legend>Days</legend>
-      {WEEKDAYS.map((day, index) => (
-        <label key={day} className="checkbox-label">
-          <input type="checkbox" name="days" value={index} defaultChecked={checked.includes(index)} />
-          {day}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-function CapacityInput({ defaultValue = 20 }: { defaultValue?: number }) {
-  return (
-    <label>
-      Orders it can take
-      <input name="capacity" inputMode="numeric" pattern="[0-9]{1,5}" defaultValue={defaultValue} required />
-    </label>
-  );
-}
 
 type MenuRow = { id: string; title: string; Icon: LucideIcon; line?: string; warnings?: string[] };
 
@@ -149,35 +94,21 @@ function SettingsMenu({ groups }: { groups: { title: string; rows: MenuRow[] }[]
 export default async function StoreSettings({
   searchParams,
 }: {
-  searchParams: Promise<{ area?: string; pattern?: string; slot?: string; slots?: string }>;
+  searchParams: Promise<{ area?: string }>;
 }) {
   const user = await requirePage("settings:write");
   // the developer credits are Tech's alone
   const tech = hasPermission(user.roles, "tech:write");
   const params = await searchParams;
-  // weekly delivery times become bookable slots two weeks ahead
-  await ensureSlots();
-  const now = new Date();
-  const today = istDate(now);
-  const until = new Date(`${today}T00:00:00Z`);
-  until.setUTCDate(until.getUTCDate() + DAYS_AHEAD);
-  const slotArea = params.slots && mongoose.isValidObjectId(params.slots) ? params.slots : undefined;
-  const [areas, rules, patterns, upcoming, synonyms, stockThreshold, gaps, business, report, starts] = await Promise.all([
+  const today = istDate(new Date());
+  const [areas, rules, synonyms, stockThreshold, business, report, starts] = await Promise.all([
     ServiceArea.find({}).sort({ name: 1 }),
     deliveryRules(),
-    SlotPattern.find({}).sort({ startMinutes: 1 }),
-    DeliverySlot.find({
-      date: { $gte: today, $lte: until.toISOString().slice(0, 10) },
-      ...(slotArea ? { areaId: slotArea } : {}),
-    })
-      .sort({ date: 1, startMinutes: 1, label: 1 })
-      .limit(300),
     SearchSynonym.find({}).limit(100),
     SystemSetting.findOne({ key: "large-stock-threshold" }).select("value"),
-    slotGaps(now),
     taxProfile(),
     reportSettings(),
-    // where a new area or delivery time starts (Customize → Form defaults)
+    // where a new area starts (Customize → Form defaults)
     shopSettings("defaults"),
   ]);
   // straight from the database: the shop cache could still hold what was there before a save
@@ -185,36 +116,16 @@ export default async function StoreSettings({
     await Promise.all(SECTION_KEYS.map(async (key) => [key, await shopSettings(key, true)] as const)),
   ) as Record<SectionKey, Record<string, unknown>>;
   const live = areas.filter((area) => area.enabled);
-  const areaName = new Map(areas.map((area) => [String(area._id), area.name as string]));
   const editingArea =
     params.area === "new"
       ? "new"
       : params.area && mongoose.isValidObjectId(params.area)
         ? areas.find((area) => String(area._id) === params.area)
         : undefined;
-  const editingPattern =
-    params.pattern && mongoose.isValidObjectId(params.pattern)
-      ? patterns.find((pattern) => String(pattern._id) === params.pattern)
-      : undefined;
-  const editingSlot =
-    params.slot && mongoose.isValidObjectId(params.slot)
-      ? (upcoming.find((slot) => String(slot._id) === params.slot) ?? (await DeliverySlot.findById(params.slot)))
-      : undefined;
-  const slotState = (slot: (typeof upcoming)[number]) =>
-    !slot.enabled
-      ? { tone: "bad" as const, label: "Closed" }
-      : !stillBookable(slot, now)
-        ? { tone: "neutral" as const, label: "Time passed" }
-        : slot.reserved >= slot.capacity
-          ? { tone: "warn" as const, label: "Full" }
-          : { tone: "ok" as const, label: "Open" };
   const hub = Object.fromEntries(
     settingsHub({
       rules,
       areas,
-      patterns,
-      upcoming,
-      gapAreas: gaps.areas.length && gaps.date ? gaps.areas : [],
       business: {
         legalName: business.legalName,
         gstin: business.gstin,
@@ -231,7 +142,6 @@ export default async function StoreSettings({
       },
       today,
       weekdays: WEEKDAYS,
-      daysAhead: DAYS_AHEAD,
     }).map((card) => [card.id, card]),
   );
   const menu = [
@@ -240,12 +150,10 @@ export default async function StoreSettings({
       rows: [
         {
           id: "delivery",
-          title: "Delivery rules and times",
+          title: "Delivery rules",
           Icon: Truck,
           line: hub["delivery-rules"].lines.slice(0, 2).join(" · "),
-          warnings: hub.weekly.warnings,
         },
-        { id: "slots", title: "Delivery slots", Icon: CalendarClock, line: hub.weekly.lines.at(-1) },
         { id: "areas", title: "Service areas", Icon: MapPin, line: hub.areas.lines[0], warnings: hub.areas.warnings },
         {
           id: "payments",
@@ -301,7 +209,7 @@ export default async function StoreSettings({
       : []),
   ];
   // an edit panel in the address opens its section
-  const initial = params.slot || params.slots ? "slots" : params.area ? "areas" : params.pattern ? "delivery" : undefined;
+  const initial = params.area ? "areas" : undefined;
   return (
     <section className="page-container settings-page">
       <PageHeading
@@ -320,8 +228,8 @@ export default async function StoreSettings({
         <div className="settings-intro">
           <h2 id="delivery-heading">Delivery</h2>
           <p>
-            When orders still go out the same day, when delivery is free, the days the store is closed and
-            the delivery times shoppers can pick.
+            When orders still go out the same day, when delivery is free and the days the store is closed.
+            Shoppers don’t pick a time: orders are delivered as soon as possible.
           </p>
           <p className={live.length ? "muted" : "notice"}>
             {live.length
@@ -367,244 +275,6 @@ export default async function StoreSettings({
               </fieldset>
             </ActionForm>
           </div>
-
-          <div className="panel" id="weekly" tabIndex={-1}>
-            <div className="panel-heading">
-              <div>
-                <span className="eyebrow">Repeats every week</span>
-                <h2>Delivery times</h2>
-              </div>
-            </div>
-            <p className="muted">
-              Set a time once, like Mon–Sat 4–7 PM, and slots for the next {DAYS_AHEAD} days are made
-              automatically. Closed days are skipped.
-            </p>
-            {editingPattern && (
-              <div className="panel adjust-panel" id="pattern">
-                <div className="panel-heading">
-                  <div>
-                    <span className="eyebrow">{areaName.get(String(editingPattern.areaId)) ?? "Area"}</span>
-                    <h3>{windowLabel(editingPattern.startMinutes, editingPattern.endMinutes)}</h3>
-                  </div>
-                  <Link href="/super-admin#weekly" className="text-button">
-                    Close
-                  </Link>
-                </div>
-                <ActionForm action={slotPatternAction} submit="Save delivery time">
-                  <input type="hidden" name="operation" value="update" />
-                  <input type="hidden" name="patternId" value={String(editingPattern._id)} />
-                  <DayPicker checked={editingPattern.days} />
-                  <CapacityInput defaultValue={editingPattern.capacity} />
-                  <small className="muted">
-                    To change the time itself, add the new time and remove this one.
-                  </small>
-                </ActionForm>
-                <div className="split-actions">
-                  <ActionForm
-                    action={slotPatternAction}
-                    submit={editingPattern.enabled ? "Pause delivery time" : "Resume delivery time"}
-                    buttonClassName="secondary-button"
-                    className="form-stack inline-grant"
-                  >
-                    <input type="hidden" name="operation" value={editingPattern.enabled ? "pause" : "resume"} />
-                    <input type="hidden" name="patternId" value={String(editingPattern._id)} />
-                  </ActionForm>
-                  <ActionForm
-                    action={slotPatternAction}
-                    submit="Remove delivery time"
-                    buttonClassName="secondary-button"
-                    className="form-stack inline-grant"
-                    confirmMessage="Its unbooked slots are taken away. Slots people already booked stay."
-                  >
-                    <input type="hidden" name="operation" value="remove" />
-                    <input type="hidden" name="patternId" value={String(editingPattern._id)} />
-                  </ActionForm>
-                </div>
-              </div>
-            )}
-            <DataTable
-              bare
-              caption="Weekly delivery times by area"
-              rows={patterns}
-              rowKey={(pattern) => String(pattern._id)}
-              columns={[
-                {
-                  header: "Time",
-                  cell: (pattern) => (
-                    <Link href={`/super-admin?pattern=${pattern._id}#pattern`} className="nowrap">
-                      {windowLabel(pattern.startMinutes, pattern.endMinutes)}
-                    </Link>
-                  ),
-                },
-                { header: "Area", cell: (pattern) => areaName.get(String(pattern.areaId)) ?? "—" },
-                { header: "Days", cell: (pattern) => daysLabel(pattern.days) },
-                { header: "Orders per slot", numeric: true, cell: (pattern) => pattern.capacity },
-                {
-                  header: "Status",
-                  cell: (pattern) =>
-                    pattern.enabled ? <StatusPill tone="ok">On</StatusPill> : <StatusPill>Paused</StatusPill>,
-                },
-              ]}
-              empty={
-                <p className="muted">No weekly delivery times yet. Add the first one below.</p>
-              }
-            />
-            <h3 className="subheading" id="add-weekly" tabIndex={-1}>
-              Add a weekly delivery time
-            </h3>
-            {areas.length ? (
-              <ActionForm action={slotPatternAction} submit="Add delivery time">
-                <input type="hidden" name="operation" value="create" />
-                <label>
-                  Area
-                  <select name="areaId" defaultValue={String((live[0] ?? areas[0])._id)}>
-                    {areas.map((area) => (
-                      <option key={String(area._id)} value={String(area._id)}>
-                        {area.name}
-                        {area.enabled ? "" : " (switched off)"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <DayPicker checked={[1, 2, 3, 4, 5, 6]} />
-                <div className="time-pair">
-                  <TimeSelect name="startMinutes" label="From" defaultValue={16 * 60} />
-                  <TimeSelect name="endMinutes" label="To" defaultValue={19 * 60} />
-                </div>
-                <CapacityInput defaultValue={starts.slotCapacity} />
-              </ActionForm>
-            ) : (
-              <p className="muted">Add a delivery area below first.</p>
-            )}
-            {live.length > 0 && (
-              <details className="one-off" id="one-off" tabIndex={-1}>
-                <summary>Add a one-off delivery time on a single date</summary>
-                <ActionForm action={slotAction} submit="Add one-off time">
-                  <label>
-                    Area
-                    <select name="areaId">
-                      {live.map((area) => (
-                        <option key={String(area._id)} value={String(area._id)}>
-                          {area.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Date
-                    <input name="date" type="date" min={today} required />
-                  </label>
-                  <div className="time-pair">
-                    <TimeSelect name="startMinutes" label="From" defaultValue={16 * 60} />
-                    <TimeSelect name="endMinutes" label="To" defaultValue={19 * 60} />
-                  </div>
-                  <CapacityInput defaultValue={starts.slotCapacity} />
-                </ActionForm>
-              </details>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="settings-section" aria-labelledby="slots-heading" id="slots" tabIndex={-1} data-settings-section>
-        <div className="settings-intro">
-          <h2 id="slots-heading">Upcoming delivery slots</h2>
-          <p>
-            Every slot shoppers can pick over the next {DAYS_AHEAD} days. Close one to stop new
-            orders in it; orders already booked stay.
-          </p>
-        </div>
-        <div className="settings-cards">
-          {editingSlot && (
-            <div className="panel adjust-panel" id="slot">
-              <div className="panel-heading">
-                <div>
-                  <span className="eyebrow">
-                    {areaName.get(String(editingSlot.areaId)) ?? "Area"} · {dayLabel(editingSlot.date, now)}
-                  </span>
-                  <h3>{editingSlot.label}</h3>
-                </div>
-                <Link href="/super-admin#slots" className="text-button">
-                  Close
-                </Link>
-              </div>
-              <p className="muted">{editingSlot.reserved} booked so far.</p>
-              <ActionForm action={slotAdjustAction} submit="Save size">
-                <input type="hidden" name="operation" value="capacity" />
-                <input type="hidden" name="slotId" value={String(editingSlot._id)} />
-                <CapacityInput defaultValue={editingSlot.capacity} />
-              </ActionForm>
-            </div>
-          )}
-          <form className="audit-filters" role="search" aria-label="Filter slots by area" action="/super-admin#slots">
-            <label>
-              Area
-              <select name="slots" defaultValue={slotArea ?? ""}>
-                <option value="">All areas</option>
-                {areas.map((area) => (
-                  <option key={String(area._id)} value={String(area._id)}>
-                    {area.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Suspense fallback={null}>
-              <LiveFilter />
-            </Suspense>
-            <button className="primary-button">Show slots</button>
-          </form>
-          <DataTable
-            caption="Delivery slots over the next two weeks, with bookings"
-            rows={upcoming}
-            rowKey={(slot) => String(slot._id)}
-            columns={[
-              { header: "Day", cell: (slot) => <strong>{dayLabel(slot.date, now)}</strong> },
-              { header: "Time", cell: (slot) => <span className="nowrap">{slot.label}</span> },
-              { header: "Area", cell: (slot) => areaName.get(String(slot.areaId)) ?? "—" },
-              {
-                header: "Booked",
-                numeric: true,
-                cell: (slot) => `${slot.reserved} of ${slot.capacity}`,
-              },
-              {
-                header: "Status",
-                cell: (slot) => {
-                  const state = slotState(slot);
-                  return <StatusPill tone={state.tone}>{state.label}</StatusPill>;
-                },
-              },
-              {
-                header: "Change",
-                cell: (slot) => (
-                  <span className="row-actions">
-                    <ActionForm
-                      action={slotAdjustAction}
-                      submit={slot.enabled ? "Close" : "Reopen"}
-                      className="form-stack inline-grant"
-                      buttonClassName="secondary-button compact-button"
-                    >
-                      <input type="hidden" name="operation" value={slot.enabled ? "close" : "open"} />
-                      <input type="hidden" name="slotId" value={String(slot._id)} />
-                    </ActionForm>
-                    <Link
-                      href={`/super-admin?slot=${slot._id}${slotArea ? `&slots=${slotArea}` : ""}#slot`}
-                      aria-label={`Change the size of ${dayLabel(slot.date, now)} ${slot.label}`}
-                    >
-                      Size
-                    </Link>
-                  </span>
-                ),
-              },
-            ]}
-            empty={
-              <EmptyState
-                icon={CalendarClock}
-                title="No slots coming up"
-                body="Add a weekly delivery time above and the slots appear here."
-                heading="h3"
-              />
-            }
-          />
         </div>
       </section>
 
@@ -618,6 +288,10 @@ export default async function StoreSettings({
           <p className="muted">Only switch on PIN codes the store has confirmed it can serve.</p>
           <Link href="/super-admin?area=new#area" className="primary-button">
             <Plus size={16} aria-hidden="true" /> Add delivery area
+          </Link>
+          {/* customers pick their PIN code from a list; admins keep that list too, on its own page */}
+          <Link href="/admin/pin-codes" className="secondary-button">
+            Add or remove PIN codes
           </Link>
         </div>
         <div className="settings-cards">

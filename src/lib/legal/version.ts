@@ -34,6 +34,9 @@
  * 2026-11-19.1: two notifications: "back in stock" for an item the shopper asked about, and one
  * reminder about items left in the basket (off in Edit profile). Once the owner switches on UPI at the door, paying
  * at the door by UPI to the store (the rider's QR code), and UPI among the ways refunds are paid.
+ *
+ * 2026-11-29.1: no delivery time slots: shoppers don't pick a time, orders are delivered as soon as
+ * possible, expected the same day before the cutoff or on the next delivery day.
  */
-export const POLICY_VERSION = "2026-11-19.1";
-export const LAST_UPDATED = { en: "19 November 2026", mr: "19 नोव्हेंबर 2026" } as const;
+export const POLICY_VERSION = "2026-11-29.1";
+export const LAST_UPDATED = { en: "29 November 2026", mr: "29 नोव्हेंबर 2026" } as const;

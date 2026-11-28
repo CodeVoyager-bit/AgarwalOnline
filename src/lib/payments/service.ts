@@ -6,7 +6,6 @@ import {
   Order,
   InventoryReservation,
   InventoryMovement,
-  DeliverySlot,
   OrderTimelineEvent,
 } from "../commerce/models";
 import { objectId } from "../commerce/service";
@@ -28,7 +27,6 @@ async function releaseOrder(
   order: mongoose.Document & {
     _id: unknown;
     customerId: unknown;
-    slotId: unknown;
     orderStatus: string;
     paymentStatus: string;
   },
@@ -62,12 +60,6 @@ async function releaseOrder(
       { session },
     );
   }
-  const capacity = await DeliverySlot.updateOne(
-    { _id: order.slotId, reserved: { $gte: 1 } },
-    { $inc: { reserved: -1 } },
-    { session },
-  );
-  if (capacity.modifiedCount !== 1) throw Error("Slot invariant violation");
   // the offer on an order that is called off goes back to the customer
   await returnOffer(order._id, session);
   const previous = order.orderStatus;

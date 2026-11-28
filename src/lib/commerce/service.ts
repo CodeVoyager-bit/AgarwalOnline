@@ -15,7 +15,6 @@ import {
 import {
   Address,
   CartLine,
-  DeliverySlot,
   InventoryMovement,
   InventoryReservation,
   Order,
@@ -24,12 +23,12 @@ import {
   SystemSetting,
 } from "./models";
 import {
+  ASAP_WINDOW,
   defaultRules,
   deliveryFee,
   earliestDelivery,
   istDate,
   rulesSchema,
-  stillBookable,
 } from "./delivery";
 import { notify, notifyNewOrder } from "../engagement/service";
 import { bestPromotion, returnOffer } from "../promotions/service";
@@ -95,7 +94,6 @@ export async function checkout(customerId: string, input: unknown) {
   const data = z
     .object({
       addressId: objectId,
-      slotId: objectId,
       idempotencyKey: z.string().uuid(),
       method: z.enum(["cod", "razorpay"]),
       promotionCode: z.string().max(24).optional(),
@@ -147,22 +145,13 @@ export async function checkout(customerId: string, input: unknown) {
       session,
     );
     const rules = rulesSchema.parse(settings?.value ?? defaultRules);
-    const earliest = earliestDelivery(new Date(), rules);
-    const slot = await DeliverySlot.findOne({
-      _id: data.slotId,
-      areaId: area._id,
-      enabled: true,
-      date: { $gte: earliest },
-    }).session(session);
-    if (
-      !slot ||
-      rules.blackoutDates.includes(slot.date) ||
-      rules.holidays.includes(new Date(`${slot.date}T00:00:00Z`).getUTCDay())
-    )
-      throw Error("This delivery slot is unavailable.");
-    // a same-day window that has (nearly) passed, picked on a checkout page left open too long
-    if (!stillBookable(slot))
-      throw Error("This delivery time has passed. Please pick a later one.");
+    // no time slots: the order is expected on the first day the shop delivers, today until the cutoff
+    let deliveryDate: string;
+    try {
+      deliveryDate = earliestDelivery(new Date(), rules);
+    } catch {
+      throw Error("Delivery is closed right now. Please try again later.");
+    }
     const lines = await CartLine.find({ customerId }).session(session);
     if (!lines.length) throw Error("Your basket is empty.");
     if (lines.length > 100) throw Error("Too many basket items.");
@@ -243,13 +232,6 @@ export async function checkout(customerId: string, input: unknown) {
       (data.method === "cod" && total > area.codLimitPaise)
     )
       throw Error("Order exceeds the Cash on Delivery limit.");
-    const capacity = await DeliverySlot.updateOne(
-      { _id: slot._id, $expr: { $lt: ["$reserved", "$capacity"] } },
-      { $inc: { reserved: 1 } },
-      { session },
-    );
-    if (capacity.modifiedCount !== 1)
-      throw Error("This delivery slot is full.");
     const day = istDate(new Date()).replaceAll("-", "");
     // the letters before the number are the owners' choice (Customize → Numbers); the count is per day
     const { orderPrefix } = await shopSettings("numbers");
@@ -273,9 +255,8 @@ export async function checkout(customerId: string, input: unknown) {
             instructions: address.instructions,
             areaName: area.name,
           },
-          slotId: slot._id,
-          deliveryDate: slot.date,
-          deliveryWindow: slot.label,
+          deliveryDate,
+          deliveryWindow: ASAP_WINDOW,
           subtotalPaise: subtotal,
           merchandiseSavingsPaise,
           promotionDiscountPaise,
@@ -429,11 +410,6 @@ export async function cancelOrder(customerId: string, idInput: unknown) {
         { session },
       );
     }
-    await DeliverySlot.updateOne(
-      { _id: order.slotId, reserved: { $gte: 1 } },
-      { $inc: { reserved: -1 } },
-      { session },
-    );
     await returnOffer(id, session);
     await OrderTimelineEvent.create(
       [

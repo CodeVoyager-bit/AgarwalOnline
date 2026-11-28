@@ -12,7 +12,8 @@ import {
 import { categories, seedProducts } from "../src/lib/catalog/seed-data";
 import { groupShelves } from "../src/lib/catalog/sections";
 import { productImages } from "../src/lib/catalog/images";
-import { Address, DeliverySlot, Order } from "../src/lib/commerce/models";
+import { Address, Order } from "../src/lib/commerce/models";
+import { ASAP_WINDOW } from "../src/lib/commerce/delivery";
 import { Notification } from "../src/lib/engagement/models";
 import { log } from "../src/lib/logger";
 import { Promotion, PromotionRedemption } from "../src/lib/promotions/models";
@@ -36,7 +37,6 @@ for (const model of [
   ServiceArea,
   SearchSynonym,
   Address,
-  DeliverySlot,
   Order,
   Notification,
   GuestCart,
@@ -219,11 +219,6 @@ const today = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 }).format(new Date());
 if (demoAccounts && customer && deliveryPartner && demoArea && firstVariants.length) {
-  const slot = await DeliverySlot.findOneAndUpdate(
-    { areaId: demoArea._id, date: today, label: "4:00 PM – 7:00 PM" },
-    { $setOnInsert: { capacity: 50, reserved: 0, enabled: true } },
-    { upsert: true, returnDocument: "after" },
-  );
   await Address.updateOne(
     { customerId: customer._id, line: "Fictional Demo House, Market Road" },
     {
@@ -269,9 +264,8 @@ if (demoAccounts && customer && deliveryPartner && demoArea && firstVariants.len
             instructions: "Demo order only",
             areaName: demoArea.name,
           },
-          slotId: slot._id,
           deliveryDate: today,
-          deliveryWindow: slot.label,
+          deliveryWindow: ASAP_WINDOW,
           subtotalPaise: variant.pricePaise * ((index % 3) + 1),
           deliveryPaise: index % 2 ? 3000 : 0,
           totalPaise:
@@ -308,7 +302,7 @@ if (demoAccounts && customer && deliveryPartner && demoArea && firstVariants.len
   const demoRatings = [
     { order: 2, rating: 5, tags: ["on-time", "well-packed"], comment: "Neatly packed, the kids loved the pens.", rider: 5, read: true },
     { order: 3, rating: 4, tags: ["on-time", "polite-partner"], rider: 5, read: true },
-    { order: 4, rating: 2, tags: ["late"], comment: "Came after 8 pm, the slot was 4 to 7. Nobody called.", rider: 2 },
+    { order: 4, rating: 2, tags: ["late"], comment: "Came after 8 pm. Nobody called.", rider: 2 },
     {
       order: 5,
       rating: 5,
