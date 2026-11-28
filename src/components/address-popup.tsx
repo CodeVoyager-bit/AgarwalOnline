@@ -20,8 +20,11 @@ export function AddressPopup({
   areas,
   phone,
   hasAddresses,
+  forId,
 }: {
   areas: Area[];
+  /** Who the order is for (a family member picked in the basket or by Buy the kit), kept through the detour. */
+  forId?: string;
   phone?: string;
   /** Saved addresses exist, but none is in an area we deliver to. */
   hasAddresses: boolean;
@@ -54,6 +57,7 @@ export function AddressPopup({
               <ActionForm action={addressAction} submit="Save address & continue" className="form-stack address-form">
                 <input type="hidden" name="operation" value="create" />
                 <input type="hidden" name="then" value="/checkout" />
+                {forId && <input type="hidden" name="for" value={forId} />}
                 <input type="hidden" name="isDefault" value="on" />
                 <DeliveringNote areas={areas} />
                 <label>

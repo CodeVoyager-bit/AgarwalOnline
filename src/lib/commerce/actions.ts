@@ -128,9 +128,10 @@ export async function addressAction(
         return { success: "Address saved.", error: `We couldn’t use this number to sign in: ${sent.error}` };
       next = "/account/addresses?verify=1";
     } else if (operation === "create" && form.get("then") === "/checkout") {
-      // added from the checkout popup: straight back to placing the order
+      // added from the checkout popup: straight back to placing the order, for the same person
       revalidatePath("/checkout");
-      next = "/checkout";
+      const forId = String(form.get("for") ?? "");
+      next = /^[a-f\d]{24}$/.test(forId) ? `/checkout?for=${forId}` : "/checkout";
     }
     if (!next)
       return {

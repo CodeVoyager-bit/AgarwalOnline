@@ -4,24 +4,36 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentUser, requirePermission } from "../auth/session";
 import type { MutationState } from "../commerce/actions";
-import { markNotification, toggleWishlist } from "./service";
+import { markNotification, setWishlist, toggleWishlist } from "./service";
 import { setStockAlert } from "./stock-alerts";
 import { returnPath } from "../return-path";
 import { log } from "../logger";
 
 export async function wishlistAction(
-  _state: MutationState,
+  state: MutationState,
   form: FormData,
 ): Promise<MutationState> {
   const user = await currentUser();
-  if (!user) redirect("/login");
+  if (!user) {
+    // back to the product or list they were on after signing in, not the home page
+    const back = returnPath(form.get("then"));
+    redirect(back ? `/login?then=${encodeURIComponent(back)}` : "/login");
+  }
   try {
-    const saved = await toggleWishlist(user.id, form.get("productId"));
+    // "want" is what the heart asked for; a form from before it existed still toggles
+    const want = form.get("want");
+    const saved =
+      want === "1" || want === "0"
+        ? await setWishlist(user.id, form.get("productId"), want === "1")
+        : await toggleWishlist(user.id, form.get("productId"));
     revalidatePath("/", "layout");
     revalidatePath("/account/wishlist");
     return { success: saved ? "Saved" : "Removed", saved };
-  } catch {
-    return { error: "Unable to update your wishlist." };
+  } catch (e) {
+    // the heart keeps showing what is really saved: an empty heart here used to mean "still saved"
+    const unavailable = e instanceof Error && e.message === "This product is unavailable.";
+    if (!unavailable) log("warn", "wishlist.failed", { error: e });
+    return { error: unavailable ? "This product is unavailable." : "Unable to update your wishlist.", saved: state.saved };
   }
 }
 

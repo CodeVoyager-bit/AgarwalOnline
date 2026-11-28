@@ -9,12 +9,14 @@ import { Notification, WishlistItem } from "../engagement/models";
 import { ProductReview } from "../reviews/models";
 import { UploadedEvidence } from "../evidence/models";
 import { Family } from "../family/models";
+import { ShoppingList } from "../lists/models";
 
 /** Everything a customer can own. A Google account that owns any of it is never folded away. */
 const OWNED: [mongoose.Model<unknown>, string][] = [
   [Order, "customerId"],
   [Address, "customerId"],
-  [WishlistItem, "customerId"],
+  // saved items and boards move across with the basket below: a single heart used to stop a
+  // shopper from adding their phone number to the account they first made with Google
   [ChatConversation, "customerId"],
   [Complaint, "customerId"],
   [ReturnRequest, "customerId"],
@@ -48,7 +50,7 @@ export async function absorbBlocker(fromId: string, intoId: string) {
 
 /**
  * Moves the Google sign-in from a fresh Google-only account to the customer's existing account,
- * brings its basket along, and deletes the now-empty account. The caller must already have proved
+ * brings its basket, saved items and boards along, and deletes the now-empty account. The caller must already have proved
  * the person controls both: the Google account (signed in) and the existing account (phone OTP).
  */
 export async function absorbGoogleAccount(fromId: string, intoId: string) {
@@ -68,6 +70,15 @@ export async function absorbGoogleAccount(fromId: string, intoId: string) {
       if (existing) await CartLine.deleteOne({ _id: line._id }).session(session);
       else await CartLine.updateOne({ _id: line._id }, { $set: { customerId: into } }).session(session);
     }
+    for (const item of await WishlistItem.find({ customerId: from }).session(session)) {
+      const existing = await WishlistItem.exists({ customerId: into, productId: item.productId }).session(session);
+      if (existing) await WishlistItem.deleteOne({ _id: item._id }).session(session);
+      else await WishlistItem.updateOne({ _id: item._id }, { $set: { customerId: into } }).session(session);
+    }
+    await ShoppingList.updateMany({ ownerId: from }, { $set: { ownerId: into } }, { session });
+    // a board they shared with themselves stays just theirs, not theirs and also shared with them
+    await ShoppingList.updateMany({ collaborators: from, ownerId: { $ne: into } }, { $addToSet: { collaborators: into } }, { session });
+    await ShoppingList.updateMany({ collaborators: from }, { $pull: { collaborators: from } }, { session });
     await Notification.deleteMany({ userId: from }).session(session);
     await mongoose.connection.collection("authSessions").deleteMany({ userId: from }, { session });
     await User.deleteOne({ _id: from }).session(session);

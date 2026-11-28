@@ -104,9 +104,11 @@ describe.skipIf(!uri)("School kits", () => {
     await expect(kits.setKitStatus(staff, { kitId: id, status: "published" })).rejects.toThrow("already published");
     await kits.setKitStatus(staff, { kitId: id, status: "draft" });
     expect(await kits.setKitStatus(staff, { kitId: id, status: "published" })).toBe(0);
-    const notices = await Notification.find({ type: "family", title: /kit is ready/ });
+    const notices = await Notification.find({ type: "family", title: /is ready/ });
     expect(notices.map((n) => String(n.userId)).sort()).toEqual([parent, partner].sort());
-    expect(notices[0].title).toBe("Aarav’s Class 5 kit is ready");
+    expect(notices[0].title).toBe(`Aarav’s Class 5 kit for ${year} is ready`);
+    // three lines were copied, but the withdrawn one can't be bought
+    expect(notices[0].body).toBe("St. Mary's · 2 items. Buy it in one tap.");
     expect(await kits.kitSchools()).toEqual(["St. Mary's"]);
   });
 
@@ -143,5 +145,34 @@ describe.skipIf(!uri)("School kits", () => {
     expect((await family.familyOf(parent))!.children[1]).toMatchObject({ className: "2", year: nextYear });
     [info] = await kits.childKits((await family.familyOf(parent))!);
     expect(info.kit).toMatchObject({ lines: 2 });
+  });
+
+  it("tells the parents of children moving up when next year's kit comes out before June", async () => {
+    // Aarav is in Class 5 this year; the Class 6 kit for next year is for him too
+    expect(await kits.setKitStatus(staff, { kitId: await kits.saveKit(staff, kit({ className: "6", year: nextYear })), status: "published" })).toBe(2);
+    const notices = await Notification.find({ type: "family", title: /is ready/ });
+    expect(notices.map((n) => String(n.userId)).sort()).toEqual([parent, partner].sort());
+    expect(notices[0].title).toBe(`Aarav’s Class 6 kit for ${nextYear} is ready`);
+    // nobody from another school, and nobody two classes below
+    expect(await kits.setKitStatus(staff, { kitId: await kits.saveKit(staff, kit({ className: "7", year: nextYear })), status: "published" })).toBe(0);
+  });
+
+  it("doesn't offer last school year's kit to a child who wasn't moved up, and names a kit's year", async () => {
+    const lastYear = `${Number(year.slice(0, 4)) - 1}-${year.slice(2, 4)}`;
+    await kits.setKitStatus(staff, { kitId: await kits.saveKit(staff, kit()), status: "published" });
+    let [info] = await kits.childKits((await family.familyOf(parent))!);
+    expect(info.kit).toMatchObject({ year });
+    await kits.setKitStatus(staff, { kitId: await kits.saveKit(staff, kit({ year: lastYear })), status: "published" });
+    await Family.updateOne({ "children.name": "Aarav" }, { $set: { "children.$.year": lastYear } });
+    [info] = await kits.childKits((await family.familyOf(parent))!);
+    expect(info.kit).toBeNull();
+    // the question to move up is what shows instead
+    expect(info.next).toEqual({ year, className: "6" });
+  });
+
+  it("keeps a child's later school year when a parent edits them after moving them up", async () => {
+    await kits.promoteChild(parent, { childId: await aarav(), year: nextYear, moved: "yes" });
+    await family.saveChild(partner, { childId: await aarav(), name: "Aarav", school: "St. Mary's High", className: "6" });
+    expect((await family.familyOf(parent))!.children[0]).toMatchObject({ className: "6", year: nextYear, school: "St. Mary's High" });
   });
 });

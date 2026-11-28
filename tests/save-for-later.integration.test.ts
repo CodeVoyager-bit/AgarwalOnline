@@ -5,6 +5,7 @@ import { Category, InventoryItem, Product, ProductVariant, User } from "../src/l
 import { CartLine } from "../src/lib/commerce/models";
 import { WishlistItem } from "../src/lib/engagement/models";
 import { saveForLater } from "../src/lib/commerce/save-for-later";
+import { ensureSaved } from "../src/lib/engagement/service";
 
 const uri = process.env.TEST_MONGODB_URI;
 describe.skipIf(!uri)("Save for later on the basket", () => {
@@ -49,8 +50,13 @@ describe.skipIf(!uri)("Save for later on the basket", () => {
 
   it("moves the item to the wishlist and takes it out of the basket", async () => {
     await saveForLater(shopper, variantId);
-    expect(await WishlistItem.exists({ customerId: shopper, productId })).not.toBeNull();
+    // the pack and how many come along, so Add on Saved puts back the 3 packs of 4
+    const kept = await WishlistItem.findOne({ customerId: shopper, productId });
+    expect([String(kept?.variantId), kept?.quantity]).toEqual([variantId, 3]);
     expect(await CartLine.countDocuments({ customerId: shopper })).toBe(0);
+    // filing it on a board (or a heart tap) after that keeps what was remembered
+    await ensureSaved(shopper, productId);
+    expect((await WishlistItem.findOne({ customerId: shopper, productId }))?.quantity).toBe(3);
     // saving again, after it's already gone from the basket, says so plainly
     await expect(saveForLater(shopper, variantId)).rejects.toThrow("no longer in your basket");
   });

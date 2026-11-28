@@ -43,13 +43,41 @@ export async function toggleWishlist(
   return true;
 }
 
+/**
+ * The heart: saved or not, as the shopper asked, whatever the database held. A toggle did the
+ * opposite of the tap when the page was stale (saved in another tab, an old phone tab), and two
+ * quick taps' creates collided on the unique index.
+ */
+export async function setWishlist(customerId: string, productInput: unknown, want: boolean) {
+  await customer(customerId);
+  const productId = recordId.parse(productInput);
+  if (!want) {
+    await WishlistItem.deleteOne({ customerId, productId });
+    return false;
+  }
+  // only saving needs it to be in the shop; taking one out always works
+  if (!(await Product.exists({ _id: productId, ...shopperVisible })))
+    throw Error("This product is unavailable.");
+  try {
+    await WishlistItem.updateOne({ customerId, productId }, { $setOnInsert: { customerId, productId } }, { upsert: true });
+  } catch (e) {
+    // the same tap twice at once: the other one saved it
+    if ((e as { code?: number } | null)?.code !== 11000) throw e;
+  }
+  return true;
+}
+
 /** Saves a product without toggling: filing it on a board keeps it in Saved too. */
-export async function ensureSaved(customerId: string, productInput: unknown) {
+export async function ensureSaved(customerId: string, productInput: unknown, pack?: { variantId: unknown; quantity: number }) {
   await customer(customerId);
   const productId = recordId.parse(productInput);
   if (!(await Product.exists({ _id: productId, ...shopperVisible })))
     throw Error("This product is unavailable.");
-  await WishlistItem.updateOne({ customerId, productId }, { $setOnInsert: { customerId, productId } }, { upsert: true });
+  await WishlistItem.updateOne(
+    { customerId, productId },
+    { $setOnInsert: { customerId, productId }, ...(pack ? { $set: pack } : {}) },
+    { upsert: true },
+  );
 }
 
 export async function markNotification(customerId: string, input: unknown) {

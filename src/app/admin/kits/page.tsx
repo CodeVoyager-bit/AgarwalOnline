@@ -54,7 +54,8 @@ function KitFields({ kit, boards, schools, year }: { kit?: Kit; boards: Board[];
       </label>
       <label>
         School year <small>Like 2026-27</small>
-        <input name="year" defaultValue={kit?.year ?? year} inputMode="numeric" pattern="\d{4}-\d{2}" required />
+        {/* no numeric keypad: an iPhone's has no "-", so "2026-27" couldn't be typed */}
+        <input name="year" defaultValue={kit?.year ?? year} pattern="\d{4}-\d{2}" autoComplete="off" required />
       </label>
       <label>
         Items from your board <small>Save products to a board of your own, then copy it here</small>
@@ -98,14 +99,9 @@ export default async function KitsPage({
   ]);
   const editing = edit && mongoose.isValidObjectId(edit) ? await SchoolKit.findById(edit) : null;
   const rows = editing ? await describeItems(editing.items) : [];
-  const totals = new Map(
-    await Promise.all(
-      kits.map(async (kit) => {
-        const lines = await describeItems(kit.items);
-        return [String(kit._id), lines.reduce((sum, line) => sum + line.pricePaise * line.quantity, 0)] as const;
-      }),
-    ),
-  );
+  const described = await Promise.all(kits.map(async (kit) => [String(kit._id), await describeItems(kit.items)] as const));
+  const totals = new Map(described.map(([id, lines]) => [id, lines.reduce((sum, line) => sum + line.pricePaise * line.quantity, 0)]));
+  const buyable = new Map(described.map(([id, lines]) => [id, lines.length]));
   const thisYear = academicYear(new Date());
   return (
     <section className="page-container">
@@ -146,6 +142,14 @@ export default async function KitsPage({
               </li>
             ))}
           </ul>
+          {/* describeItems leaves out packs that were withdrawn, hidden or deleted: say so, or the kit looks complete */}
+          {editing.items.length > rows.length && (
+            <p className="notice">
+              {editing.items.length - rows.length} more {editing.items.length - rows.length === 1 ? "line is" : "lines are"} no
+              longer sold, so parents don’t get {editing.items.length - rows.length === 1 ? "it" : "them"}. Copy the board again
+              to replace {editing.items.length - rows.length === 1 ? "it" : "them"}.
+            </p>
+          )}
           <ActionForm
             action={kitAction}
             className="list-inline-form"
@@ -219,7 +223,15 @@ export default async function KitsPage({
             ),
           },
           { header: "Year", cell: (kit) => kit.year },
-          { header: "Lines", numeric: true, cell: (kit) => kit.items.length },
+          // what parents can actually buy, beside what was copied when it differs
+          {
+            header: "Lines",
+            numeric: true,
+            cell: (kit) => {
+              const live = buyable.get(String(kit._id)) ?? 0;
+              return live === kit.items.length ? live : `${live} of ${kit.items.length}`;
+            },
+          },
           { header: "Total", numeric: true, cell: (kit) => formatPrice(totals.get(String(kit._id)) ?? 0) },
           { header: "Status", cell: (kit) => <StatusPill value={kit.status} /> },
           { header: "Updated", cell: (kit) => <When at={kit.updatedAt} /> },

@@ -7,7 +7,7 @@ import { requirePermission } from "../auth/session";
 import type { MutationState } from "../commerce/actions";
 import { plainMessage } from "../form-errors";
 import { log } from "../logger";
-import { ensureSaved, toggleWishlist } from "../engagement/service";
+import { ensureSaved, setWishlist, toggleWishlist } from "../engagement/service";
 import * as lists from "./service";
 
 function errorMessage(e: unknown) {
@@ -51,7 +51,12 @@ export async function listAction(_state: ListState, form: FormData): Promise<Lis
       case "save": {
         // "Save to…": the Saved row is the heart; a board also keeps the product in Saved
         if (form.get("board") === "saved") {
-          success = (await toggleWishlist(user.id, form.get("productId"))) ? "Saved." : "Removed from Saved.";
+          const want = form.get("want");
+          const saved =
+            want === "1" || want === "0"
+              ? await setWishlist(user.id, form.get("productId"), want === "1")
+              : await toggleWishlist(user.id, form.get("productId"));
+          success = saved ? "Saved." : "Removed from Saved.";
           break;
         }
         const id = form.get("name") ? await lists.createList(user.id, form.get("name"), "board") : form.get("board");

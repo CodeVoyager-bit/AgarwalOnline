@@ -98,6 +98,9 @@ describe.skipIf(!uri)("Families", () => {
     await family.createFamily(owner, "Sharma family");
     await family.joinFamily(partner, (await familyOfOwner()).inviteToken);
     await expect(family.removeAdult(partner, owner)).rejects.toThrow("Only the family’s owner");
+    // someone outside the family is not "removed", and hears nothing
+    await expect(family.removeAdult(owner, stranger)).rejects.toThrow("isn’t in your family");
+    expect(await Notification.exists({ userId: stranger })).toBeNull();
     await expect(family.resetFamilyLink(partner)).rejects.toThrow("Only the family’s owner");
     await expect(family.leaveFamily(owner)).rejects.toThrow("owner can’t leave");
     await expect(family.deleteFamily(owner)).rejects.toThrow("Remove the other adults");

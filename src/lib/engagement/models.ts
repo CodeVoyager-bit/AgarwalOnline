@@ -4,6 +4,9 @@ const wishlistSchema = new Schema(
   {
     customerId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     productId: { type: Schema.Types.ObjectId, ref: "Product", required: true },
+    // "Save for later" from the basket: the pack and how many, so Add on Saved puts back what they had
+    variantId: { type: Schema.Types.ObjectId, ref: "ProductVariant" },
+    quantity: { type: Number, min: 1 },
   },
   { timestamps: true, strict: "throw" },
 );

@@ -19,11 +19,12 @@ export const metadata = { title: "Saved", robots: { index: false } };
 
 /** Saved: boards of things to come back to, then everything the heart has saved. */
 export default async function SavedPage() {
-  const user = await requirePage("profile:own");
+  // the header's heart, signed out: back here once signed in
+  const user = await requirePage("profile:own", "/account/wishlist");
   const locale = await currentLocale();
   const mr = locale === "mr";
   const [saved, all, { owned, shared }] = await Promise.all([
-    WishlistItem.find({ customerId: user.id }).sort({ createdAt: -1 }).select("productId"),
+    WishlistItem.find({ customerId: user.id }).sort({ createdAt: -1 }).select("productId variantId quantity"),
     catalog(),
     listsFor(user.id, "board"),
   ]);
@@ -31,6 +32,13 @@ export default async function SavedPage() {
   const products = all
     .filter((product) => order.includes(product.id))
     .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const offSale = saved.length - products.length;
+  // saved from the basket: Add puts back the pack and how many they had
+  const packs = new Map(
+    saved
+      .filter((item) => item.variantId && item.quantity)
+      .map((item) => [String(item.productId), { id: String(item.variantId), quantity: item.quantity as number }]),
+  );
   const boards = [...owned, ...shared];
   const [contents, people] = await Promise.all([
     Promise.all(boards.map((board) => describeItems(board.items))),
@@ -89,12 +97,20 @@ export default async function SavedPage() {
         <div className="section-heading">
           <div>
             <h2 id="all-saved-title">{mr ? "सर्व आवडत्या वस्तू" : "All wishlist items"}</h2>
+            {/* products taken out of the shop would drop off without a word */}
+            {offSale > 0 && (
+              <p className="muted">
+                {mr
+                  ? `${offSale} जतन केलेल्या वस्तू सध्या विक्रीला नाहीत. दुकानाने परत आणल्या की इथे दिसतील.`
+                  : `${offSale} saved ${offSale === 1 ? "item isn’t" : "items aren’t"} on sale right now. ${offSale === 1 ? "It shows" : "They show"} here again if the shop brings ${offSale === 1 ? "it" : "them"} back.`}
+              </p>
+            )}
           </div>
         </div>
         {products.length ? (
           <div className="product-grid">
             {products.map((product, index) => (
-              <ProductCard key={product.id} product={product} locale={locale} saved eager={index === 0} />
+              <ProductCard key={product.id} product={product} locale={locale} saved eager={index === 0} pack={packs.get(product.id)} />
             ))}
           </div>
         ) : (

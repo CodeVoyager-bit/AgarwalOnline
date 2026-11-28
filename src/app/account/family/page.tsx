@@ -77,22 +77,26 @@ function KitBlock({ child, info, mr }: { child: Child; info?: KitInfo; mr: boole
             {kit.lines > kit.images.length && <span className="kit-more">+{kit.lines - kit.images.length}</span>}
           </div>
           <p>
-            <strong>{t(`${classLabel(child.className)} kit from the store`, `${classLabel(child.className, true)} शालेय संच`)}</strong>
+            <strong>{t(`${classLabel(child.className)} kit for ${kit.year}`, `${classLabel(child.className, true)} शालेय संच ${kit.year}`)}</strong>
             <small>
               {mr ? `${kit.lines} वस्तू` : `${kit.lines} item${kit.lines === 1 ? "" : "s"}`}
-              {kit.unavailable
-                ? t(` · ${kit.unavailable} out of stock, skipped for now`, ` · ${kit.unavailable} उपलब्ध नाहीत, आत्ता वगळल्या`)
-                : ""}
+              {/* a line with some stock goes in with what there is, so it isn't "skipped" */}
+              {kit.unavailable ? t(` · ${kit.unavailable} short of stock for now`, ` · ${kit.unavailable} पुरेसे उपलब्ध नाहीत`) : ""}
             </small>
           </p>
-          <ActionForm
-            action={familyAction}
-            className="list-inline-form kit-buy"
-            submit={`${t("Buy the kit", "संच खरेदी करा")} · ${formatPrice(kit.totalPaise)}`}
-          >
-            <input type="hidden" name="intent" value="kit" />
-            <input type="hidden" name="childId" value={String(child._id)} />
-          </ActionForm>
+          {/* nothing in stock: no "Buy the kit · ₹0" button that adds nothing */}
+          {kit.totalPaise > 0 ? (
+            <ActionForm
+              action={familyAction}
+              className="list-inline-form kit-buy"
+              submit={`${t("Buy the kit", "संच खरेदी करा")} · ${formatPrice(kit.totalPaise)}`}
+            >
+              <input type="hidden" name="intent" value="kit" />
+              <input type="hidden" name="childId" value={String(child._id)} />
+            </ActionForm>
+          ) : (
+            <p className="muted">{t("Out of stock for now. Check back soon.", "सध्या स्टॉकमध्ये नाही. लवकरच पुन्हा पाहा.")}</p>
+          )}
         </div>
       ) : child.school ? (
         <div className="kit-block kit-missing">

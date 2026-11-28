@@ -106,7 +106,8 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
               <li key={text}>{text}</li>
             ))}
           </ul>
-          <Link href="/cart" className="primary-button">
+          {/* back to the basket for the same person, so checkout still knows who it's for */}
+          <Link href={defaultFor !== user.id ? `/cart?for=${defaultFor}` : "/cart"} className="primary-button">
             Review basket
           </Link>
         </div>
@@ -127,6 +128,8 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
           }))}
           phone={user.phone}
           hasAddresses={addresses.length > 0}
+          // a first address used to come back to plain /checkout: "Who is it for?" fell back to "Me"
+          forId={defaultFor !== user.id ? defaultFor : undefined}
         />
       ) : (
         <CheckoutForm

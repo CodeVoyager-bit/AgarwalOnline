@@ -43,6 +43,7 @@ export function QuickAdd({
   max,
   name,
   mr = false,
+  start = 1,
 }: {
   variantId: string;
   pricePaise: number;
@@ -50,9 +51,12 @@ export function QuickAdd({
   max: number;
   name: string;
   mr?: boolean;
+  /** How many Add puts in: a pack saved from the basket comes back as many as it had, up to the stock. */
+  start?: number;
 }) {
   const { qty, change, error } = useBasketLine(variantId, pricePaise);
   const limit = Math.min(max, available);
+  const first = Math.max(1, Math.min(start, limit));
 
   return (
     <div className="quick-add">
@@ -61,14 +65,14 @@ export function QuickAdd({
           type="button"
           className="add-button"
           disabled={available === 0}
-          onClick={() => change(1)}
+          onClick={() => change(first)}
           aria-label={
             mr
               ? available
-                ? `${name} बास्केटमध्ये जोडा`
+                ? `${first > 1 ? `${first} × ` : ""}${name} बास्केटमध्ये जोडा`
                 : `${name} संपले आहे`
               : available
-                ? `Add ${name} to basket`
+                ? `Add ${first > 1 ? `${first} × ` : ""}${name} to basket`
                 : `${name} is out of stock`
           }
         >
