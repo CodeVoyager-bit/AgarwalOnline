@@ -398,6 +398,27 @@ td a.secondary-button:hover { color: var(--canvas); }
 .skeleton-title { width: min(420px, 70%); min-height: 56px; margin: 12px 0 24px; }
 .skeleton-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .skeleton-grid .skeleton { min-height: 240px; }
+/* a page still not here after a few seconds: said, with another try (components/nav-progress.tsx) */
+.still-loading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: -8px 0 20px; }
+.still-loading p { margin: 0; color: var(--muted); font-weight: 600; }
+.still-loading .secondary-button { min-height: 44px; }
+/* the same over the old page, while a tapped page hasn't come */
+.still-loading.nav-stuck {
+  position: fixed;
+  z-index: calc(var(--z-modal) + 10);
+  top: calc(env(safe-area-inset-top) + 12px);
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.still-loading.nav-stuck p { color: var(--ink); }
 
 /* NavProgress: a bar across the top from the tap until the next page arrives. It waits 120ms before
    showing, so prefetched pages that open at once never flash it. */
