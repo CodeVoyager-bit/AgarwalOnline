@@ -1,24 +1,11 @@
 import { dateText, daysText, price } from "./format";
-import type { LegalArea, LegalBuilder, LegalFacts } from "./types";
-
-/** "Monday–Saturday: 10:00 AM – 1:00 PM, 4:00 PM – 7:00 PM", one part per set of days. */
-function timesText(area: LegalArea) {
-  const byDays = new Map<string, { days: number[]; windows: string[] }>();
-  for (const time of area.times) {
-    const key = [...time.days].sort().join(",");
-    const group = byDays.get(key) ?? { days: time.days, windows: [] };
-    group.windows.push(time.window);
-    byDays.set(key, group);
-  }
-  return [...byDays.values()].map((group) => `${daysText(group.days, "en")}: ${group.windows.join(", ")}`).join("; ");
-}
+import type { LegalBuilder, LegalFacts } from "./types";
 
 function areaRows(f: LegalFacts): [string, string][] {
   return f.areas.map((area) => {
     const fee = `Delivery ${price(area.feePaise)}, free from ${price(f.freeThresholdPaise)}.`;
     const cod = area.codEnabled ? `Cash on delivery up to ${price(area.codLimitPaise)}.` : "No cash on delivery.";
-    const times = area.times.length ? ` ${timesText(area)}.` : "";
-    return [area.name, `${fee} ${cod}${times}`];
+    return [area.name, `${fee} ${cod}`];
   });
 }
 
@@ -48,12 +35,12 @@ export const shippingDoc: LegalBuilder = {
       },
       {
         id: "times",
-        title: "Delivery days and times",
+        title: "When your order arrives",
         blocks: [
           {
             list: [
-              `Orders placed before ${f.cutoff} can arrive the same day; later orders go to the next delivery day.`,
-              "You pick a delivery time at checkout from the times open for your address. A same-day time closes one hour before it ends, and busy times can fill up.",
+              `Orders placed before ${f.cutoff} are expected the same day; later orders on the next delivery day.`,
+              "You don't need to pick a time: our delivery partner brings your order as soon as possible. Checkout and your order page show the day to expect it.",
               ...(f.holidays.length ? [`No deliveries on ${daysText(f.holidays, "en")}.`] : []),
               ...(f.blackoutDates.length
                 ? [`No deliveries on ${f.blackoutDates.map((date) => dateText(date, "en")).join(", ")}.`]

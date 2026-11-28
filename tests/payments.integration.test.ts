@@ -5,7 +5,6 @@ import { connectDB } from "../src/lib/db/connect";
 import { User, InventoryItem } from "../src/lib/db/models";
 import {
   Order,
-  DeliverySlot,
   InventoryReservation,
   InventoryMovement,
   OrderTimelineEvent,
@@ -18,7 +17,7 @@ import {
 } from "../src/lib/payments/service";
 const uri = process.env.TEST_MONGODB_URI;
 describe.skipIf(!uri)("Payment event reconciliation", () => {
-  let orderId: string, variantId: string, slotId: string;
+  let orderId: string, variantId: string;
   beforeAll(async () => {
     if (!uri?.includes("/ags_test")) throw Error("Isolated DB required");
     Object.assign(process.env, {
@@ -32,7 +31,6 @@ describe.skipIf(!uri)("Payment event reconciliation", () => {
       User,
       InventoryItem,
       Order,
-      DeliverySlot,
       InventoryReservation,
       InventoryMovement,
       OrderTimelineEvent,
@@ -50,14 +48,6 @@ describe.skipIf(!uri)("Payment event reconciliation", () => {
       roles: ["customer"],
     });
     variantId = String(new mongoose.Types.ObjectId());
-    const slot = await DeliverySlot.create({
-      areaId: new mongoose.Types.ObjectId(),
-      date: "2099-01-01",
-      label: "10–12",
-      capacity: 10,
-      reserved: 1,
-    });
-    slotId = String(slot._id);
     const order = await Order.create({
       customerId: user._id,
       number: "TEST-ONLINE-1",
@@ -72,7 +62,6 @@ describe.skipIf(!uri)("Payment event reconciliation", () => {
           linePaise: 10000,
         },
       ],
-      slotId: slot._id,
       paymentMethod: "razorpay",
       subtotalPaise: 10000,
       deliveryPaise: 0,
@@ -133,7 +122,6 @@ describe.skipIf(!uri)("Payment event reconciliation", () => {
   it("releases stock on failure and flags later capture for refund", async () => {
     await applyGatewayPayment(entity("failed"), event("evt-failed"));
     expect((await InventoryItem.findOne({ variantId })).reserved).toBe(0);
-    expect((await DeliverySlot.findById(slotId)).reserved).toBe(0);
     await applyGatewayPayment(entity(), event("evt-late"));
     expect((await Order.findById(orderId)).orderStatus).toBe("cancelled");
     expect((await Payment.findOne({ orderId })).refundNeeded).toBe(true);

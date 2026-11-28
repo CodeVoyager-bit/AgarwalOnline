@@ -84,6 +84,7 @@ export const staffCopy: Record<Locale, StaffCopy> = {
       staff: "Staff & roles",
       approvals: "Approvals",
       audit: "Audit trail",
+      pins: "Delivery PIN codes",
       deliveries: "My deliveries",
     },
     tabs: {
@@ -160,6 +161,7 @@ export const staffCopy: Record<Locale, StaffCopy> = {
       staff: "कर्मचारी व भूमिका",
       approvals: "मंजुरी",
       audit: "बदलांची नोंद",
+      pins: "वितरणाचे पिन कोड",
       deliveries: "माझ्या डिलिव्हरी",
     },
     tabs: {

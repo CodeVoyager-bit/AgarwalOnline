@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, afterAll, describe, it, expect } from "vitest";
+import { beforeAll, beforeEach, afterAll, describe, it, expect, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import { connectDB } from "../src/lib/db/connect";
@@ -13,12 +13,12 @@ import {
 import {
   Address,
   CartLine,
-  DeliverySlot,
   InventoryReservation,
   Order,
   Sequence,
   InventoryMovement,
   OrderTimelineEvent,
+  SystemSetting,
 } from "../src/lib/commerce/models";
 import {
   checkout,
@@ -36,8 +36,7 @@ describe.skipIf(!uri)("Transactional COD checkout", () => {
     other: string,
     variant: string,
     address: string,
-    otherAddress: string,
-    slot: string;
+    otherAddress: string;
   beforeAll(async () => {
     if (!uri?.includes("/ags_test")) throw Error("Isolated DB required");
     Object.assign(process.env, {
@@ -57,7 +56,6 @@ describe.skipIf(!uri)("Transactional COD checkout", () => {
         ServiceArea,
         Address,
         CartLine,
-        DeliverySlot,
         InventoryReservation,
         Order,
         Sequence,
@@ -129,13 +127,6 @@ describe.skipIf(!uri)("Transactional COD checkout", () => {
       areaId: area._id,
     });
     otherAddress = String(addr2._id);
-    const sl = await DeliverySlot.create({
-      areaId: area._id,
-      date: "2099-01-01",
-      label: "10–12",
-      capacity: 5,
-    });
-    slot = String(sl._id);
     await CartLine.create([
       { customerId: customer, variantId: variant, quantity: 1 },
       { customerId: other, variantId: variant, quantity: 1 },
@@ -147,7 +138,6 @@ describe.skipIf(!uri)("Transactional COD checkout", () => {
   });
   const input = () => ({
     addressId: address,
-    slotId: slot,
     idempotencyKey: randomUUID(),
     method: "cod",
     termsVersion: POLICY_VERSION,
@@ -252,10 +242,13 @@ describe.skipIf(!uri)("Transactional COD checkout", () => {
       1,
     );
   });
-  it("enforces address ownership and rolls back a full slot", async () => {
+  it("enforces address ownership, and takes no order while every day is closed", async () => {
     await expect(checkout(other, input())).rejects.toThrow("address");
-    await DeliverySlot.updateOne({ _id: slot }, { $set: { reserved: 5 } });
-    await expect(checkout(customer, input())).rejects.toThrow("full");
+    await SystemSetting.create({
+      key: "delivery",
+      value: { cutoffHour: 15, freeThresholdPaise: 50000, blackoutDates: [], holidays: [0, 1, 2, 3, 4, 5, 6] },
+    });
+    await expect(checkout(customer, input())).rejects.toThrow("Delivery is closed right now");
     expect((await InventoryItem.findOne({ variantId: variant })).reserved).toBe(
       0,
     );
@@ -315,7 +308,7 @@ describe.skipIf(!uri)("Transactional COD checkout", () => {
     expect(await PromotionRedemption.countDocuments()).toBe(0);
     expect((await Promotion.findOne({ code: "HELLO10" })).redemptionCount).toBe(0);
   });
-  it("releases inventory and capacity exactly once on cancellation", async () => {
+  it("releases inventory exactly once on cancellation", async () => {
     const id = await checkout(customer, input());
     await expect(cancelOrder(other, id)).rejects.toThrow();
     await cancelOrder(customer, id);
@@ -323,7 +316,40 @@ describe.skipIf(!uri)("Transactional COD checkout", () => {
     expect((await InventoryItem.findOne({ variantId: variant })).reserved).toBe(
       0,
     );
-    expect((await DeliverySlot.findById(slot)).reserved).toBe(0);
     expect((await Order.findById(id)).orderStatus).toBe("cancelled");
+  });
+  it("cancels an order placed for a time slot, before slots went", async () => {
+    const id = await checkout(customer, input());
+    await Order.updateOne({ _id: id }, { $set: { slotId: new mongoose.Types.ObjectId(), deliveryWindow: "4:00 PM – 7:00 PM" } });
+    await cancelOrder(customer, id);
+    expect((await Order.findById(id)).orderStatus).toBe("cancelled");
+    expect((await InventoryItem.findOne({ variantId: variant })).reserved).toBe(0);
+  });
+  describe("the expected delivery day", () => {
+    // Thursday 1 October 2026 in India; only the clock is faked, so the database still answers
+    const placedAt = async (time: string, rules: { holidays?: number[]; blackoutDates?: string[] } = {}) => {
+      await SystemSetting.create({
+        key: "delivery",
+        value: { cutoffHour: 15, freeThresholdPaise: 50000, blackoutDates: [], holidays: [], ...rules },
+      });
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(time) });
+      try {
+        return await Order.findById(await checkout(customer, input()));
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    it("is today for an order before the cutoff, with no time slot", async () => {
+      const order = await placedAt("2026-10-01T09:00:00+05:30");
+      expect([order.deliveryDate, order.deliveryWindow, order.slotId]).toEqual(["2026-10-01", "As soon as possible", undefined]);
+    });
+    it("is the next day after the cutoff", async () => {
+      expect((await placedAt("2026-10-01T16:00:00+05:30")).deliveryDate).toBe("2026-10-02");
+    });
+    it("skips a closed date and the weekly holiday", async () => {
+      // 1 October is a closed date and 2 October a Friday the shop never delivers on
+      const order = await placedAt("2026-10-01T09:00:00+05:30", { blackoutDates: ["2026-10-01"], holidays: [5] });
+      expect(order.deliveryDate).toBe("2026-10-03");
+    });
   });
 });

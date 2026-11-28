@@ -55,6 +55,8 @@ const LABELS: Record<string, string> = {
   "refund.requested": "Requested a refund",
   "return.update": "Updated a return",
   "search-synonym.update": "Changed search words",
+  "service-area.pin-add": "Added a delivery PIN code",
+  "service-area.pin-remove": "Removed a delivery PIN code",
   "service-area.update": "Changed a service area",
   "staff.create": "Created an account",
   "staff.grant": "Gave someone a staff role",

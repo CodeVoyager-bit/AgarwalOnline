@@ -12,6 +12,7 @@ import {
   FileText,
   Headphones,
   LayoutDashboard,
+  MapPin,
   MessageSquareHeart,
   MessageSquareWarning,
   ReceiptIndianRupee,
@@ -49,6 +50,7 @@ export const NAV_ICONS: Record<StaffNavKey, LucideIcon> = {
   staff: UserCog,
   approvals: ClipboardCheck,
   audit: Activity,
+  pins: MapPin,
   deliveries: Truck,
 };
 

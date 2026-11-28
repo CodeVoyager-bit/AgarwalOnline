@@ -1,3 +1,4 @@
+import { codMethodOf } from "@/lib/operations/models";
 import Image from "next/image";
 import Link from "next/link";
 import { ProviderLine } from "@/components/provider-line";
@@ -21,6 +22,7 @@ import { Order, OrderTimelineEvent } from "@/lib/commerce/models";
 import { Product, ProductVariant } from "@/lib/db/models";
 import { objectId } from "@/lib/commerce/service";
 import { dayLabel } from "@/lib/commerce/slots";
+import { ASAP_WINDOW, istDate } from "@/lib/commerce/delivery";
 import { cancelAction, reorderAction } from "@/lib/commerce/actions";
 import { ActionForm } from "@/components/action-form";
 import { customerStage, formatIst, formatPrice, methodLabel, noBreakTimes, paymentLabel } from "@/lib/display";
@@ -108,11 +110,19 @@ export default async function OrderDetail({
   // packing can take items off a cash bill, and the MRP saving worked out at checkout would then be stale
   const mrpSaving = o.originalTotalPaise == null ? (o.merchandiseSavingsPaise ?? 0) : 0;
   const offer = o.promotionDiscountPaise ?? 0;
+  const codMethod = await codMethodOf(o);
   const cashDue =
     o.paymentMethod === "cod" && o.orderStatus !== "cancelled" && (o.codStatus ?? "uncollected") === "uncollected";
   const day = o.deliveryDate ? dayLabel(o.deliveryDate) : "";
-  const slot = noBreakTimes(day ? `${day} · ${o.deliveryWindow}` : o.deliveryWindow);
-  const arriving = noBreakTimes(`Arriving ${day === "Today" || day === "Tomorrow" ? day.toLowerCase() : `on ${day}`}, ${o.deliveryWindow}`);
+  // an order placed for a time slot, before slots went, still shows its time
+  const chosenTime = o.deliveryWindow && o.deliveryWindow !== ASAP_WINDOW ? o.deliveryWindow : "";
+  // "today", "tomorrow" or "on Wed 1 Oct"; nothing once the day has passed without the order arriving
+  const on = day === "Today" || day === "Tomorrow" ? day.toLowerCase() : day && `on ${day}`;
+  const upcoming = o.deliveryDate && o.deliveryDate >= istDate(new Date()) ? on : "";
+  const expected = noBreakTimes(chosenTime ? [day, chosenTime].filter(Boolean).join(" · ") : day || ASAP_WINDOW);
+  const arriving = noBreakTimes(
+    chosenTime ? `Arriving ${on}, ${chosenTime}` : `Expected ${upcoming ? `${upcoming}, ` : ""}as soon as possible`,
+  );
   const deliveredAt = tracker?.[3].at;
   // a delivered order can be rated here for a month; once rated, the rating and the shop's reply show instead
   const delivered = o.deliveryStatus === "delivered" && o.orderStatus !== "cancelled";
@@ -131,7 +141,7 @@ export default async function OrderDetail({
     returned: "The delivery didn’t go through, so your order went back to the shop.",
     failed: "The delivery partner couldn’t hand this over. The shop will arrange another try.",
     attempted: "The delivery partner couldn’t hand this over. The shop will arrange another try.",
-    "out-for-delivery": noBreakTimes(`On its way to you now · ${o.deliveryWindow}`),
+    "out-for-delivery": noBreakTimes(chosenTime ? `On its way to you now · ${chosenTime}` : "On its way to you now"),
     "awaiting-payment": "Complete your online payment to confirm this order.",
   };
   // a delivered order asks for a one-tap rating of each product still in the catalogue
@@ -297,7 +307,7 @@ export default async function OrderDetail({
               <p className="bill-saved">You saved {formatPrice(mrpSaving + offer)} on this order</p>
             )}
             {/* "To pay on delivery" already says it for cash still to collect */}
-            {!cashDue && <p className="bill-payment">{paymentLabel(o)}</p>}
+            {!cashDue && <p className="bill-payment">{paymentLabel({ ...o.toObject(), codMethod })}</p>}
             {notCancelled && o.originalTotalPaise != null && (
               <p className="notice">
                 Some items weren’t available, so they came off your bill: your
@@ -365,11 +375,11 @@ export default async function OrderDetail({
               </div>
               <div>
                 <dt>Payment</dt>
-                <dd>{methodLabel(o.paymentMethod)}</dd>
+                <dd>{codMethod && o.codStatus !== "uncollected" ? paymentLabel({ ...o.toObject(), codMethod }) : methodLabel(o.paymentMethod)}</dd>
               </div>
               <div>
-                <dt>Delivery slot</dt>
-                <dd>{slot}</dd>
+                <dt>Expected delivery</dt>
+                <dd>{expected}</dd>
               </div>
               <div>
                 <dt>Deliver to</dt>

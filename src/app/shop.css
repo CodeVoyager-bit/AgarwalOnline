@@ -91,6 +91,18 @@
   .shop-strip .top-strip-inner { gap: 6px; padding-inline: 12px; }
   .shop-strip .welcome-tiny { display: none; }
 }
+/* From 1024px the studio look puts the aisle row in a white capsule (studio.css), so the shop and
+   school headers are 122px tall (plus a 1px border), or 128px with the 44px Back button in the capsule
+   (every page but a home page), not 102px. Whatever sticks under them measures from --header-h: the
+   shelf rail, the product photos, the basket and checkout summaries, the family panel, a policy's
+   contents, and the scroll padding for #links. Measured from 102px, they slid 11px under the header,
+   and on a tablet turned sideways (1138 × 712) the shelf rail came out 10px short of its shelves: a
+   scroller that hardly scrolled, with the last shelf clipped (layout.spec). --header-h is also the
+   header's min-height, so each value is the height the header already had. */
+@media (min-width: 1024px) {
+  :root[data-theme="studio"]:has(:is(.shop-header, .school-header)) { --header-h: 122px; }
+  :root[data-theme="studio"]:has(:is(.shop-header, .school-header) .nav-back) { --header-h: 128px; }
+}
 
 /* ---------- Shelves: section tabs across the top, the section's shelves down a rail ---------- */
 .shelves {

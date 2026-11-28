@@ -65,7 +65,8 @@ const WORDS = {
   en: {
     recent: "Recent searches",
     popular: "Popular searches",
-    clear: "Clear",
+    clear: "Clear all",
+    remove: (item: string) => `Remove “${item}” from recent searches`,
     all: "See all results",
     listen: "Search by voice",
     stop: "Stop listening",
@@ -77,7 +78,8 @@ const WORDS = {
   mr: {
     recent: "अलीकडील शोध",
     popular: "लोकप्रिय शोध",
-    clear: "पुसा",
+    clear: "सर्व पुसा",
+    remove: (item: string) => `“${item}” अलीकडील शोधातून काढा`,
     all: "सर्व निकाल पाहा",
     listen: "बोलून शोधा",
     stop: "ऐकणे थांबवा",
@@ -297,6 +299,10 @@ export function SmartSearch({
           {voiceNote}
         </p>
       )}
+      {(expanded || starting) && (
+        // on a phone the page behind the suggestions is dimmed, and a tap on it closes them (globals.css)
+        <div className="search-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
+      )}
       {expanded && (
         <div className="search-popover" id={listId} role="listbox" aria-label="Suggestions">
           {results.map((result) => (
@@ -348,15 +354,30 @@ export function SmartSearch({
                   {words.clear}
                 </button>
               </div>
-              <ul className="search-chips">
+              {/* one row each, with its own × to take one search out (a typo, say) without clearing the rest */}
+              <ul className="search-recent">
                 {recent.map((item) => (
                   <li key={item}>
                     <Link href={`${action}?q=${encodeURIComponent(item)}`} onClick={() => {
                         remember(item);
                         setOpen(false);
                       }}>
-                      <Clock size={14} aria-hidden="true" /> {item}
+                      <Clock size={16} aria-hidden="true" />
+                      <span>{item}</span>
                     </Link>
+                    <button
+                      type="button"
+                      className="search-recent-remove"
+                      aria-label={words.remove(item)}
+                      title={words.remove(item)}
+                      onClick={() => {
+                        const next = recent.filter((entry) => entry !== item);
+                        writeRecent(recentKey, next);
+                        setRecent(next);
+                      }}
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
                   </li>
                 ))}
               </ul>

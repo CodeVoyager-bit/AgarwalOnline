@@ -69,7 +69,7 @@ export const termsDoc: LegalBuilder = {
         id: "delivery",
         title: "Delivery and handover",
         blocks: [
-          "Delivery areas, charges and times are on [Shipping & Delivery](/p/shipping-and-delivery). Give the 6-digit delivery code to the delivery partner only once you have your order: it confirms that you received it. The order is yours, and your responsibility, from then on.",
+          "Delivery areas, charges and days are on [Shipping & Delivery](/p/shipping-and-delivery). Give the 6-digit delivery code to the delivery partner only once you have your order: it confirms that you received it. The order is yours, and your responsibility, from then on.",
         ],
       },
       {

@@ -335,7 +335,8 @@ test("a Google-only account folds into the customer's original account and shows
 test("the address form pre-fills the account number, and a Google-only account can verify its address number to sign in", async ({ page }) => {
   await resetRateLimits();
   const { ServiceArea } = await import("../../src/lib/db/models");
-  const area = await ServiceArea.findOneAndUpdate(
+  // its PIN code is one the address form offers
+  await ServiceArea.findOneAndUpdate(
     { key: "e2e-auth-area" },
     { $set: { name: "E2E Auth Area", pincodes: ["402106"], enabled: true, feePaise: 0 } },
     { upsert: true, new: true },
@@ -374,8 +375,7 @@ test("the address form pre-fills the account number, and a Google-only account c
   await page.getByLabel("Mobile number").fill(NEW_NUMBER);
   await page.getByLabel("Also use this number to sign in").check();
   await page.getByLabel("House, building, street").fill("12 Market Road, Nagothane");
-  await page.getByLabel("Service area").selectOption(String(area!._id));
-  await page.getByLabel("PIN code").fill("402106");
+  await page.getByLabel("PIN code").selectOption("402106");
   await page.getByRole("button", { name: "Save address" }).click();
 
   await expect(page).toHaveURL("/account/addresses?verify=1");
