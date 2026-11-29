@@ -77,7 +77,11 @@ export default async function CustomersPage({
               <>
                 <strong>{customer.name}</strong>
                 <small>
-                  {customer.phone ? `+91 ••••••${customer.phone.slice(-4)}` : "Google sign-in, no mobile yet"}
+                  {customer.phone ? (
+                    <a href={`tel:+91${customer.phone}`}>+91 {customer.phone}</a>
+                  ) : (
+                    "Google sign-in, no mobile yet"
+                  )}
                 </small>
               </>
             ),

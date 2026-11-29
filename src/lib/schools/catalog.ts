@@ -1,7 +1,7 @@
 import "server-only";
 import { connectDB } from "../db/connect";
 import { Product } from "../db/models";
-import { catalogCategories, catalogForSchools } from "../catalog/queries";
+import { allShelves, catalogForSchools } from "../catalog/queries";
 import { schoolVisible } from "../catalog/visibility";
 
 /** What a school representative can ask a quotation for, with expected school prices. */
@@ -14,7 +14,7 @@ export async function schoolAisles() {
   await connectDB();
   const [slugs, aisles] = await Promise.all([
     Product.distinct("categorySlug", schoolVisible),
-    catalogCategories(),
+    allShelves(),
   ]);
   return aisles.filter((aisle) => slugs.includes(aisle.slug));
 }

@@ -311,12 +311,15 @@ export default async function Home() {
                 const shots = section.shelves
                   .map((shelf) => categoryImages[shelf.slug] ?? photos.get(shelf.slug))
                   .filter((photo): photo is string => Boolean(photo))
-                  .slice(0, big ? 4 : 2);
+                  .slice(0, 3);
+                // a computer shows four columns, the first block taking two: the last stretches to close its row
+                const span = index === 0 ? 2 : index === sections.length - 1 ? 1 + ((4 - ((sections.length + 1) % 4)) % 4) : 1;
                 return (
                   <Link
                     key={section.slug || "more"}
                     href={`/catalog?${new URLSearchParams({ category: section.shelves[0].slug, ...(section.slug ? { in: section.slug } : {}) })}`}
                     className={`section-block tint-${(index % 5) + 1}${big ? " big" : ""}`}
+                    style={{ "--span": span } as React.CSSProperties}
                   >
                     <h3>{section[locale]}</h3>
                     <p>

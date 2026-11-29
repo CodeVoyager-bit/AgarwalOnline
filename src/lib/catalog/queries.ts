@@ -82,7 +82,7 @@ export async function catalog(
 export async function catalogForSchools(input: { q?: string; category?: string } = {}) {
   return catalogFor("schools", { q: input.q, category: input.category });
 }
-import { aisleRank, browseCatalog, type BrowseFields } from "./browse";
+import { aisleRank, browseCatalog, shelvesOf, type BrowseFields } from "./browse";
 /** Far more than the shop lists today. */
 const SHELF_LIMIT = 2000;
 
@@ -284,25 +284,31 @@ export const schoolProductBySlug = cache(async (slug: string) => {
 });
 
 const allCategories = () => shared("categories", readCategories);
-/**
- * The shelves products sit on, in the shop's order; from the shop cache, since every page's menu and
- * footer list them. Sections are left out: a section only groups shelves and has no page of its own.
- */
-export const catalogCategories = async () => {
+/** Every shelf, stocked or not, in the shop's order. Sections are left out: a section only groups shelves. */
+export const allShelves = async () => {
   const all = await allCategories();
   const sections = new Set(all.flatMap((category) => category.parentIds));
   return all.filter((category) => !sections.has(category.id));
 };
+/** The shelves with something on sale on them, as their own shelf or an extra one. */
+const stocked = async () => new Set((await shelfFor("customers")).products.flatMap((p) => shelvesOf(p as { categorySlug: string; alsoOn?: string[] })));
 /**
- * The sections with the shelves under each, both in the shop's order; a shelf can be under several.
- * Shelves in no section come last under "More". Empty until some shelf is put in a section: the
- * shop is then one list of shelves, as it was.
+ * The shelves shoppers see, in the shop's order; from the shop cache, since every page's menu and
+ * footer list them. An empty one stays out of the shop until it has a product (staff always see it).
+ */
+export const catalogCategories = async () => {
+  const [shelves, filled] = await Promise.all([allShelves(), stocked()]);
+  return shelves.filter((shelf) => filled.has(shelf.slug));
+};
+/**
+ * The sections with the stocked shelves under each, both in the shop's order; a shelf can be under
+ * several, and a section with none doesn't show. Shelves in no section come last under "More". Empty
+ * until some shelf is put in a section: the shop is then one list of shelves, as it was.
  */
 export const catalogSections = async () => {
-  const all = await allCategories();
+  const [all, shelves] = await Promise.all([allCategories(), catalogCategories()]);
   const sectionIds = new Set(all.flatMap((category) => category.parentIds));
   if (!sectionIds.size) return [];
-  const shelves = all.filter((category) => !sectionIds.has(category.id));
   const loose = shelves.filter((shelf) => !shelf.parentIds.length);
   return [
     ...all
@@ -316,7 +322,8 @@ export const catalogSections = async () => {
           ...section,
           shelves: shelves.filter((shelf) => shelf.parentIds.includes(section.id)).sort((a, b) => rank(a.slug) - rank(b.slug)),
         };
-      }),
+      })
+      .filter((section) => section.shelves.length),
     ...(loose.length ? [{ id: "", slug: "", en: "More", mr: "आणखी", symbol: "", parentIds: [] as string[], shelves: loose }] : []),
   ];
 };

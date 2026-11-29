@@ -41,6 +41,11 @@ describe("shop settings", () => {
       "storefront",
       form({
         theme: "bus",
+        ownBand: "#ffd43b",
+        ownBrand: "#1d4ed8",
+        ownOffer: "#ffd43b",
+        ownPage: "#f3f4f7",
+        corners: "soft",
         announcementOn: "on",
         announcementEn: "Closed on Diwali",
         announcementMr: "दिवाळीला बंद",

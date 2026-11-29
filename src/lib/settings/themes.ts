@@ -55,10 +55,85 @@ export const THEMES: readonly Theme[] = [
 ];
 
 export const DEFAULT_THEME = "pencil";
-/** For the settings list: every theme by name. */
-export const THEME_CHOICES = THEMES.map((theme) => ({ value: theme.id, label: theme.name }));
-/** The saved theme, or the shop's own when the saved one is gone. */
-export const themeOf = (id: string | undefined) => THEMES.find((theme) => theme.id === id) ?? THEMES[0];
+/** The owners' own four colours (Shop front → Colours), made readable by ownTheme(). */
+export const OWN_THEME = "own";
+/** For the settings list: every theme by name, then the owners' own colours. */
+export const THEME_CHOICES = [
+  ...THEMES.map((theme) => ({ value: theme.id, label: theme.name })),
+  { value: OWN_THEME, label: "My own colours: the four picked below" },
+];
+export type OwnColours = { ownBand?: unknown; ownBrand?: unknown; ownOffer?: unknown; ownPage?: unknown };
+
+/** The saved theme, the owners' own colours, or the shop's own when the saved one is gone. */
+export const themeOf = (id: string | undefined, own: OwnColours = {}) =>
+  id === OWN_THEME ? ownTheme(own) : (THEMES.find((theme) => theme.id === id) ?? THEMES[0]);
+
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const luminance = (hex: string) => {
+  const [r, g, b] = channels(hex).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+export const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+const mix = (hex: string, to: string, share: number) => {
+  const [from, target] = [channels(hex), channels(to)];
+  return `#${from.map((v, i) => Math.round(v + (target[i] - v) * share).toString(16).padStart(2, "0")).join("")}`;
+};
+/** The colour, moved towards `to` a step at a time until `words` read on it at 4.5:1 (WCAG AA). */
+const readable = (hex: string, words: string, to: string) => {
+  for (let step = 0; step <= 20; step++) {
+    const colour = mix(hex, to, step / 20);
+    if (contrast(colour, words) >= 4.5) return colour;
+  }
+  return to;
+};
+const colourOr = (value: unknown, fallback: string) => (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback);
+
+/**
+ * A theme from the owners' own colours. Each is kept as picked when words read on it, and moved a
+ * little lighter or darker when they wouldn't, so an owner can't pick an unreadable shop: the
+ * header's words are white or ink, whichever reads better; a light button colour gets ink words
+ * (as the yellow themes do) and leaves the links ink.
+ */
+export function ownTheme(own: OwnColours): Theme {
+  const picked = {
+    band: colourOr(own.ownBand, "#ffd43b"),
+    brand: colourOr(own.ownBrand, "#1d4ed8"),
+    offer: colourOr(own.ownOffer, "#ffd43b"),
+    page: colourOr(own.ownPage, "#f3f4f7"),
+  };
+  const onBand = contrast(picked.band, WHITE) > contrast(picked.band, INK) ? WHITE : INK;
+  const page = readable(picked.page, INK, WHITE);
+  const darkButtons = contrast(picked.brand, WHITE) > contrast(picked.brand, INK);
+  const button = darkButtons ? readable(picked.brand, WHITE, "#000000") : readable(picked.brand, INK, WHITE);
+  const offer = readable(picked.offer, INK, WHITE);
+  return {
+    id: OWN_THEME,
+    name: "My own colours: the four picked below",
+    band: readable(picked.band, onBand, onBand === WHITE ? "#000000" : WHITE),
+    onBand,
+    // links sit on the page and on white cards as well as on buttons
+    brand: darkButtons ? readable(button, page, "#000000") : INK,
+    ...(darkButtons ? {} : { action: button }),
+    offer,
+    page,
+    tints: [mix(offer, WHITE, 0.75), mix(picked.brand, WHITE, 0.88), "#fde8ef", "#efe9fb", "#e6f4ea"],
+  };
+}
+
+/** How round the cards are (Shop front → Colours); buttons stay pills. */
+export const CORNERS = [
+  { value: "round", label: "Round, as now" },
+  { value: "soft", label: "A little rounded" },
+  { value: "square", label: "Nearly square" },
+] as const;
+const CORNER_SIZES: Record<string, [number, number, number]> = { round: [12, 16, 24], soft: [8, 10, 14], square: [4, 4, 6] };
+export function cornerVars(corners: unknown): Record<string, string> {
+  const [r, md, lg] = CORNER_SIZES[String(corners)] ?? CORNER_SIZES.round;
+  return { "--r": `${r}px`, "--r-md": `${md}px`, "--r-lg": `${lg}px` };
+}
 
 /** The theme as CSS variables for <html>: they outrank every stylesheet's own values. */
 export function themeVars(theme: Theme): Record<string, string> {

@@ -1,4 +1,4 @@
-import { DEFAULT_THEME, THEME_CHOICES } from "./themes";
+import { CORNERS, DEFAULT_THEME, THEME_CHOICES } from "./themes";
 import mongoose from "mongoose";
 import { z } from "zod";
 import { connectDB } from "../db/connect";
@@ -255,6 +255,16 @@ export const SECTIONS = {
         default: DEFAULT_THEME,
         options: THEME_CHOICES,
       },
+      ownBand: {
+        kind: "colour",
+        label: "My own colours: the header",
+        hint: "These four are used when the theme above is “My own colours”. A colour that words wouldn’t read on is made a little lighter or darker, so every word stays readable.",
+        default: "#ffd43b",
+      },
+      ownBrand: { kind: "colour", label: "My own colours: buttons and links", default: "#1d4ed8" },
+      ownOffer: { kind: "colour", label: "My own colours: highlights, badges and the basket bar", default: "#ffd43b" },
+      ownPage: { kind: "colour", label: "My own colours: the page behind the cards", default: "#f3f4f7" },
+      corners: { kind: "choice", label: "Corners of cards and photos", default: "round", options: CORNERS },
       announcementOn: {
         kind: "check",
         label: "Show an announcement bar at the top of every shop page",

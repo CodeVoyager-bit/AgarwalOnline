@@ -349,6 +349,9 @@ body:has(.cart-bar) .shelf-rail { max-height: calc(100dvh - var(--rail-top) - va
 .block-stack { position: absolute; right: 10px; bottom: 10px; display: flex; }
 .block-stack img { width: 46px; height: 46px; margin-left: -14px; border: 2px solid var(--paper); border-radius: 14px; background: var(--paper); object-fit: cover; box-shadow: 0 6px 12px -6px rgba(0, 0, 0, 0.35); }
 .section-block.big .block-stack img { width: 70px; height: 70px; border-radius: 18px; }
+@media (max-width: 760px) {
+  .section-block:not(.big) .block-stack img:nth-child(n + 3) { display: none; }
+}
 /* a shop with no sections yet shows its shelves as tiles, as before */
 .aisle-group h3 { margin: 0 0 8px; font-size: 0.9375rem; font-weight: 700; letter-spacing: -0.01em; }
 
@@ -371,20 +374,23 @@ body:has(.cart-bar) .shelf-rail { max-height: calc(100dvh - var(--rail-top) - va
   .opener .delivery-promise { display: inline-flex; margin: 0; }
   .kit-slot { justify-self: start; min-width: 420px; margin: 4px 0 0; padding: 16px 20px; border-radius: 20px; }
   .kit-slot strong { font-size: 1.1rem; }
-  .bento { display: flex; flex-wrap: wrap; gap: 16px; }
-  .section-block { flex: 1 1 200px; padding: 20px 20px 104px; border-radius: 28px; }
-  .section-block.big { flex: 2 1 340px; padding-bottom: 120px; }
+  .bento { gap: 16px; }
+  .section-block { padding: 20px 20px 116px; border-radius: 28px; }
+  .section-block.big { padding-bottom: 132px; }
   .section-block h3 { font-size: 1.3rem; }
   .section-block.big h3 { font-size: 1.75rem; }
   .section-block p { font-size: 0.86rem; }
   .block-go { left: 20px; bottom: 20px; width: 38px; height: 38px; }
   .block-stack { right: 18px; bottom: 18px; }
-  .block-stack img { width: 64px; height: 64px; margin-left: -18px; border-radius: 18px; }
-  .section-block.big .block-stack img { width: 88px; height: 88px; border-radius: 22px; }
-  /* three photos leave the arrow its corner */
-  .section-block.big .block-stack img:nth-child(n + 4) { display: none; }
+  .block-stack img { width: 76px; height: 76px; margin-left: -20px; border-radius: 20px; }
+  .section-block.big .block-stack img { width: 100px; height: 100px; border-radius: 24px; }
   /* desktop has the width for smaller tiles */
   .shop-map .aisles { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 20px 16px; }
+}
+
+@media (min-width: 1024px) {
+  .bento { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .bento .section-block { grid-column: span var(--span, 1); }
 }
 
 /* ---------- Product page and basket ---------- */

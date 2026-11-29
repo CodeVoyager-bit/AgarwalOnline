@@ -1,5 +1,5 @@
-import { permanentRedirect } from "next/navigation";
-import { catalog, catalogCategories, catalogSections, shelfPhotos, type CatalogItem } from "@/lib/catalog/queries";
+import { permanentRedirect, redirect } from "next/navigation";
+import { allShelves, catalog, catalogCategories, catalogSections, shelfPhotos, type CatalogItem } from "@/lib/catalog/queries";
 import { categoryImages } from "@/lib/catalog/images";
 import { viewKeyOf } from "@/lib/catalog/browse";
 import { aisleDescription, aisleSummary, snippet } from "@/lib/seo";
@@ -49,8 +49,12 @@ export default async function Catalog({
     savedProductIds(),
   ]);
   const active = categories.find((category) => category.slug === params.category);
-  // an aisle that was renamed or removed (a link Google or someone saved) used to show an empty page
-  if (params.category && !active) permanentRedirect("/catalog");
+  // an aisle that was renamed or removed (a link Google or someone saved) used to show an empty page;
+  // one that is only empty for now sends the shopper on without telling Google it is gone for good
+  if (params.category && !active) {
+    if ((await allShelves()).some((shelf) => shelf.slug === params.category)) redirect("/catalog");
+    permanentRedirect("/catalog");
+  }
   // ?page=3 shows the first three pages' worth: a link that works without JavaScript, and can be shared
   const page = Math.max(1, Math.min(100, Math.floor(Number(params.page)) || 1));
   const summary = aisleSummary(products);

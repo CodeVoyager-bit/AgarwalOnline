@@ -107,6 +107,8 @@ describe.skipIf(!uri)("Showing, hiding and changing packs", () => {
       { slug: "office-supplies", name: { en: "Office Supplies", mr: "कार्यालयीन साहित्य" } },
       { slug: "pooja-needs", name: { en: "Pooja Needs", mr: "पूजा साहित्य" } },
     ]);
+    // something on each, as an empty subcategory stays out of the shop
+    await Product.updateOne({ _id: productId }, { $set: { alsoOn: ["pens", "office-supplies", "pooja-needs"] } });
     // Pens goes in two; a category nobody has subcategories for (toys, gifts) isn't made
     expect((await sortIntoCategories(admin)).moves).toBe(4);
     expect((await catalogSections()).map((section) => [section.slug, section.shelves.map((shelf) => shelf.slug)])).toEqual([

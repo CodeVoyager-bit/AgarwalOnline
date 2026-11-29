@@ -9,11 +9,13 @@ import { defaultSynonyms, fuzzyPattern, normalizeSearch, patternRelevance, relev
 export const AISLE_ORDER = [
   // the categories that subcategories are grouped under (src/lib/catalog/sections.ts)
   "stationery",
-  "office",
   "toys-games",
+  "books",
   "gifts-party",
   "food",
+  "office",
   "home-pooja",
+  "bags",
   "pens",
   "pencils",
   "colours-markers",
@@ -35,10 +37,23 @@ export const AISLE_ORDER = [
   "chocolates-sweets",
   // packaged foods (the owner's pack photos, 2026-11-13)
   "namkeen-papad",
+  "khakra",
+  "snacksfood-gajak",
   "instant-mixes",
   "pooja-needs",
   "home-essentials",
   "party-gifting",
+  // party, return gifts and books (added by the owners, grouped 2026-11-29)
+  "partydecoration-birthdayparty",
+  "partydecoration-babyshower",
+  "partydecoration-celebrations",
+  "partydecoration-disposableproducts",
+  "returngift-stationarykits",
+  "books-englishstorybooks",
+  "books-englishnovels",
+  "books-hindinovels",
+  "books-marathinovels",
+  "mm",
 ];
 export const aisleRank = (slug: string) => AISLE_ORDER.indexOf(slug) + 1 || 99;
 /** Every shelf a product shows on: its own first, then the extra ones. */

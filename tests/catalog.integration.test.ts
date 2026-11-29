@@ -150,11 +150,29 @@ describe.skipIf(!uri)("MongoDB catalog", () => {
       { slug: "diaries", name: { en: "Diaries", mr: "Diaries" }, parentIds: [gifts._id] },
       { slug: "party-gifting", name: { en: "Party & Gifting", mr: "Party & Gifting" }, parentIds: [gifts._id] },
     ]);
+    await Product.updateOne({ slug: "gel-pen-set" }, { $set: { alsoOn: ["diaries", "party-gifting"] } });
     try {
       const section = (await catalogSections()).find((item) => item.slug === "gifts-party")!;
       expect(section.shelves.map((shelf) => shelf.slug)).toEqual(["party-gifting", "diaries"]);
     } finally {
+      await Product.updateOne({ slug: "gel-pen-set" }, { $unset: { alsoOn: 1 } });
       await Category.deleteMany({ slug: { $in: ["gifts-party", "diaries", "party-gifting"] } });
+    }
+  });
+  it("keeps a subcategory with nothing in it, and a category holding only such ones, out of the shop", async () => {
+    const bags = await Category.create({ slug: "bags", name: { en: "Bags", mr: "बॅग" } });
+    await Category.create({ slug: "jute-bags", name: { en: "Jute Bags", mr: "ज्यूट बॅग" }, parentIds: [bags._id] });
+    try {
+      expect((await catalogCategories()).map((category) => category.slug)).not.toContain("jute-bags");
+      expect((await catalogSections()).map((section) => section.slug)).not.toContain("bags");
+      // a draft doesn't fill it; a product on sale there, even as an extra shelf, does
+      await Product.updateOne({ slug: "rice-draft" }, { $set: { alsoOn: ["jute-bags"] } });
+      expect((await catalogCategories()).map((category) => category.slug)).not.toContain("jute-bags");
+      await Product.updateOne({ slug: "gel-pen-set" }, { $set: { alsoOn: ["jute-bags"] } });
+      expect((await catalogSections()).find((section) => section.slug === "bags")!.shelves.map((shelf) => shelf.slug)).toEqual(["jute-bags"]);
+    } finally {
+      await Product.updateMany({}, { $unset: { alsoOn: 1 } });
+      await Category.deleteMany({ slug: { $in: ["bags", "jute-bags"] } });
     }
   });
   it("a shopper's phone, browsing the whole catalogue it loaded, gives the server's answer", async () => {

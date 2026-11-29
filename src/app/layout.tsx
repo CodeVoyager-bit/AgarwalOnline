@@ -13,7 +13,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { liveAreaNames } from "@/lib/commerce/areas";
 import { AdaptiveShell } from "@/components/adaptive-shell";
 import { currentLocale } from "@/lib/i18n";
-import { anyOnOffer, catalogCategories } from "@/lib/catalog/queries";
+import { anyOnOffer, catalogCategories, catalogSections } from "@/lib/catalog/queries";
 import { currentUser } from "@/lib/auth/session";
 import { staffHome, staffRoleOf } from "@/lib/auth/permissions";
 import { cartFor } from "@/lib/commerce/service";
@@ -23,7 +23,7 @@ import { ServiceWorker } from "@/components/service-worker";
 import { pushPublicKey } from "@/lib/push/service";
 import { getEnv } from "@/lib/env";
 import { shopSettings } from "@/lib/settings/shop";
-import { themeOf, themeVars } from "@/lib/settings/themes";
+import { cornerVars, themeOf, themeVars } from "@/lib/settings/themes";
 import { Analytics } from "@/components/analytics";
 
 const display = localFont({
@@ -73,9 +73,10 @@ async function storedBasket(userId?: string) {
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const [locale, categories, user, areas, onOffer, front] = await Promise.all([
+  const [locale, categories, sections, user, areas, onOffer, front] = await Promise.all([
     currentLocale(),
     catalogCategories(),
+    catalogSections(),
     currentUser(),
     liveAreaNames(),
     // "Offers" and "Deals" only when something really sells below MRP
@@ -83,7 +84,7 @@ export default async function RootLayout({
     shopSettings("storefront"),
   ]);
   // the colours the owners picked in Customize → Shop front (src/lib/settings/themes.ts)
-  const theme = themeOf(front.theme);
+  const theme = themeOf(front.theme, front);
   const staffRole = staffRoleOf(user?.roles ?? []);
   // staff aren't counted: their clicks would read as shoppers
   const gaId = staffRole ? undefined : getEnv().GA_MEASUREMENT_ID;
@@ -99,7 +100,7 @@ export default async function RootLayout({
       data-theme="studio"
       // light-coloured buttons carry dark words (shop.css)
       data-fill={theme.action ? "" : undefined}
-      style={themeVars(theme) as React.CSSProperties}
+      style={{ ...themeVars(theme), ...cornerVars(front.corners) } as React.CSSProperties}
     >
       <body>
         <PlayfulFx />
@@ -132,7 +133,7 @@ export default async function RootLayout({
             staffRole={staffRole}
             staffUser={user && staffRole ? { name: user.name, phone: user.phone, email: user.email } : null}
             locale={locale}
-            header={<Header locale={locale} categories={categories} offers={onOffer} />}
+            header={<Header locale={locale} categories={categories} sections={sections} offers={onOffer} />}
             footer={
               <SiteFooter
                 locale={locale}

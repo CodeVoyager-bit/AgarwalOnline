@@ -44,10 +44,13 @@ function workspaceLinks(
 export async function Header({
   locale,
   categories,
+  sections = [],
   offers = false,
 }: {
   locale: Locale;
   categories: CategoryLink[];
+  /** The categories with their subcategories; empty until the shop is sorted into categories. */
+  sections?: (CategoryLink & { shelves: CategoryLink[] })[];
   /** Something sells below MRP: without it the Offers page would list everything at full price. */
   offers?: boolean;
 }) {
@@ -83,8 +86,11 @@ export async function Header({
   // the owner shops for any school, so it isn't "my" school
   const schoolDoor =
     staffRoleOf(user?.roles ?? []) === "super-admin" ? schoolCopy[locale].forSchools : schoolCopy[locale].forMySchool;
-  // the first five aisles in the shop's order (AISLE_ORDER in catalog/queries.ts)
-  const nav = categories.slice(0, 5);
+  // the categories, each opening on its first subcategory as the home blocks do; a shop that isn't
+  // sorted yet lists its first five subcategories (AISLE_ORDER in catalog/browse.ts)
+  const nav = sections.length
+    ? sections.filter((section) => section.slug).map((section) => ({ ...section, href: `/catalog?category=${section.shelves[0].slug}&in=${section.slug}` }))
+    : categories.slice(0, 5).map((category) => ({ ...category, href: `/catalog?category=${category.slug}` }));
   const cutoff = `${rules.cutoffHour % 12 || 12} ${rules.cutoffHour >= 12 ? "PM" : "AM"}`;
   return (
     <>
@@ -159,7 +165,7 @@ export async function Header({
               <BackButton label={text.back} className="nav-back" />
               <Link href="/catalog">{text.all}</Link>
               {nav.map((category) => (
-                <Link key={category.slug} href={`/catalog?category=${category.slug}`}>
+                <Link key={category.slug} href={category.href}>
                   {category[locale]}
                 </Link>
               ))}
