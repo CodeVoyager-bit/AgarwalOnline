@@ -12,6 +12,7 @@ import { HSN_RE, isGstRate, optionalField, stateOfGstin } from "../tax/gst";
 import { taxProfile } from "../tax/profile";
 import { isPlaceholderEmail, sendEmail } from "../email/send";
 import { quotationEmail } from "../email/templates";
+import { emailLook } from "../email/look";
 import { getEnv } from "../env";
 import { quoteMoney } from "./display";
 import { log } from "../logger";
@@ -507,6 +508,7 @@ async function emailRepresentatives(
   const members = await SchoolMember.find({ schoolId: quote.schoolId }).select("userId");
   const people = await User.find({ _id: { $in: members.map((m) => m.userId) }, active: true }).select("name email");
   const url = `${getEnv().APP_ORIGIN}${quotationShareHref(quote.shareToken)}`;
+  const look = await emailLook();
   for (const person of people) {
     if (isPlaceholderEmail(person.email)) {
       counts.noEmail += 1;
@@ -516,6 +518,7 @@ async function emailRepresentatives(
       await sendEmail({
         to: person.email,
         ...quotationEmail({
+          look,
           repName: person.name,
           sellerName,
           schoolName: quote.schoolName,

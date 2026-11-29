@@ -10,6 +10,7 @@ import { mongoClient } from "../db/connect";
 import { originVariants } from "./origin";
 import { sendCode } from "./sms";
 import { sendEmail } from "../email/send";
+import { emailLook } from "../email/look";
 import { codeEmail, verificationEmail } from "../email/templates";
 import { log } from "../logger";
 import { digest } from "./crypto";
@@ -72,7 +73,7 @@ function buildAuth() {
       expiresIn: 24 * 60 * 60,
       autoSignInAfterVerification: false,
       sendVerificationEmail: async ({ user, url }) => {
-        await sendEmail({ to: user.email, ...verificationEmail(user.name, url) });
+        await sendEmail({ to: user.email, ...verificationEmail(user.name, url, await emailLook()) });
       },
       afterEmailVerification: async (user) => {
         await db.collection("auditlogs").insertOne({
@@ -207,7 +208,7 @@ function buildAuth() {
         // tests and local development: the same fixed code as phone codes, and the email goes to the log
         ...(env.MOCK_OTP === "true" ? { generateOTP: () => env.MOCK_OTP_CODE } : {}),
         sendVerificationOTP: async ({ email, otp }) => {
-          await sendEmail({ to: email, ...codeEmail(otp) });
+          await sendEmail({ to: email, ...codeEmail(otp, await emailLook()) });
         },
       }),
       phoneNumber({

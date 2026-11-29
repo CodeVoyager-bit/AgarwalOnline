@@ -4,6 +4,7 @@ import { InventoryItem, Product, ProductVariant, User } from "../db/models";
 import { SystemSetting } from "../commerce/models";
 import { isPlaceholderEmail, sendEmail } from "../email/send";
 import { lowStockEmail } from "../email/templates";
+import { emailLook } from "../email/look";
 import { log } from "../logger";
 import { xlsx, xlsxName, type Cell } from "../xlsx";
 
@@ -127,12 +128,13 @@ export async function sendLowStockReport({ now = new Date(), force = false } = {
     (owner) => !isPlaceholderEmail(owner.email),
   );
   const file = lowStockWorkbook(rows, true);
+  const look = await emailLook();
   let sent = 0;
   for (const owner of owners) {
     try {
       await sendEmail({
         to: owner.email!,
-        ...lowStockEmail({ name: owner.name ?? "", rows, day: today }),
+        ...lowStockEmail({ look, name: owner.name ?? "", rows, day: today }),
         attachments: [{ filename: xlsxName("Low stock", now), content: Buffer.from(file) }],
       });
       sent += 1;
