@@ -54,8 +54,15 @@ export function shared<T>(key: string, load: () => Promise<T>, seconds = SECONDS
     return hit.value as Promise<T>;
   }
   const entry = read();
+  // per-person copies add up on a server that lives for days: past this many, start over
+  if (shop.entries.size >= 2000) shop.entries.clear();
   shop.entries.set(key, entry);
   return entry.value as Promise<T>;
+}
+
+/** Drops the copies whose key starts this way, on this server: for a change the schemas' hooks don't cover. */
+export function forget(prefix: string) {
+  for (const key of shop.entries.keys()) if (key.startsWith(prefix)) shop.entries.delete(key);
 }
 
 /** Plain objects and arrays only: ids, dates and buffers stay as they are. */
