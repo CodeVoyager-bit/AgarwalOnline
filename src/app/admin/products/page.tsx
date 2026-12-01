@@ -26,7 +26,24 @@ const STATUSES = [
 
 import { Provider } from "@/lib/providers/models";
 import { notDeleted } from "@/lib/catalog/deleted";
+import { shared } from "@/lib/db/shop-cache";
 import { normalizeSearch, searchWords } from "@/lib/catalog/search";
+
+type ListedProduct = {
+  _id: unknown;
+  slug: string;
+  name: { en: string; mr: string };
+  brand?: string;
+  image?: string;
+  categoryId: unknown;
+  categorySlug: string;
+  providerId?: unknown;
+  status: string;
+  showToSchools?: boolean;
+  showToCustomers?: boolean;
+  aliases?: string[];
+};
+type Pack = { _id: unknown; productId: unknown; sku: string; pricePaise: number; mrpPaise: number };
 
 export default async function Products({
   searchParams,
@@ -35,29 +52,51 @@ export default async function Products({
 }) {
   await requirePage("catalog:write");
   const params = await searchParams;
-  // ponytail: filters run in memory; move them into the query once the catalog passes a few hundred products
-  const [categories, products, variants, stock, providers] = await Promise.all([
-    Category.find({}).sort({ "name.en": 1 }),
-    Product.find(notDeleted).sort({ "name.en": 1 }).limit(500),
-    ProductVariant.find(notDeleted).limit(2000),
-    InventoryItem.find({}).limit(2000),
-    Provider.find({}).sort({ name: 1 }).select("name town").lean<{ _id: unknown; name: string; town: string }[]>(),
+  // ponytail: filters run in memory over the whole catalogue, so only the fields this list reads are fetched;
+  // move the filters into the query once it passes a few thousand products
+  // The catalogue is kept five seconds: the search reloads this page as you type, and a read per letter
+  // used up the server's database connections (29 s pages, MongoWaitQueueTimeoutError, 2026-11-29).
+  // A change made on this server empties it at once; stock is always read fresh.
+  const [[categories, products, variants, providers], stock] = await Promise.all([
+    shared(
+      "staff-products",
+      () =>
+        Promise.all([
+          Category.find({}).sort({ "name.en": 1 }).select("slug name").lean<{ _id: unknown; slug: string; name: { en: string } }[]>(),
+          Product.find(notDeleted)
+            .sort({ "name.en": 1 })
+            .limit(5000)
+            .select("slug name brand image categoryId categorySlug providerId status showToSchools showToCustomers aliases")
+            .lean<ListedProduct[]>(),
+          ProductVariant.find(notDeleted).limit(10000).select("productId sku pricePaise mrpPaise").lean<Pack[]>(),
+          Provider.find({}).sort({ name: 1 }).select("name town").lean<{ _id: unknown; name: string; town: string }[]>(),
+        ]),
+      5,
+    ),
+    InventoryItem.find({}).limit(10000).select("variantId onHand reserved alertBelow").lean<{ variantId: unknown; onHand: number; reserved: number; alertBelow?: number }[]>(),
   ]);
   const providerOf = (product: { providerId?: unknown }) =>
     product.providerId ? providers.find((provider) => String(provider._id) === String(product.providerId)) : undefined;
   const available = new Map(
     stock.map((item) => [String(item.variantId), Math.max(0, item.onHand - item.reserved)]),
   );
-  const alertBelow = new Map(stock.map((item) => [String(item.variantId), item.alertBelow as number | undefined]));
+  const alertBelow = new Map(stock.map((item) => [String(item.variantId), item.alertBelow]));
+  // looked up by id: searching every pack for every product grew with the square of the catalogue
+  const packsOf = new Map<string, Pack[]>();
+  for (const variant of variants) {
+    const key = String(variant.productId);
+    packsOf.set(key, [...(packsOf.get(key) ?? []), variant]);
+  }
+  const categoryOf = new Map(categories.map((category) => [String(category._id), category]));
   const rows = products.map((product) => {
-    const packs = variants.filter((variant) => String(variant.productId) === String(product._id));
+    const packs = packsOf.get(String(product._id)) ?? [];
     return {
       product,
       packs,
       available: packs.reduce((sum, pack) => sum + (available.get(String(pack._id)) ?? 0), 0),
       // running low when any of its packs is, by that pack's own alert level
       low: packs.some((pack) => isLow(available.get(String(pack._id)) ?? 0, alertBelow.get(String(pack._id)))),
-      category: categories.find((category) => String(category._id) === String(product.categoryId)),
+      category: categoryOf.get(String(product.categoryId)),
     };
   });
   const q = params.q?.trim();

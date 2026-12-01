@@ -16,6 +16,7 @@ import { BackButton } from "./back-button";
 import { BasketLink } from "./basket";
 import { formatPrice } from "@/lib/display";
 import { representsActiveSchool } from "@/lib/schools/membership";
+import { shared } from "@/lib/db/shop-cache";
 import { schoolCopy } from "@/lib/schools/copy";
 import { copy, type Locale } from "@/lib/locale-types";
 import { pendingFeedbackOrder } from "@/lib/feedback/service";
@@ -66,17 +67,27 @@ export async function Header({
   const announcement = front.announcementOn ? words(front.announcement, locale, front.announcement.en) : "";
   // staff accounts aren't asked to rate: their test orders would skew the shop's scores
   const shopper = user && !staffRoleOf(user.roles) ? user : null;
-  // all four depend on who's signed in, not on each other: ask at the same time
-  const [usedWelcome, schoolMember, toRate, unread] = user
+  // all depend on who's signed in, not on each other: ask at the same time
+  const [[usedWelcome, schoolMember, unread], toRate] = user
     ? await Promise.all([
-        offer ? PromotionRedemption.exists({ promotionId: offer._id, customerId: user.id }) : null,
-        // a paused school has nothing to open, so it doesn't count
-        representsActiveSchool(user.id, user.roles),
-        // a delivered order waiting for "How did we do?"; never worth failing the page over
+        // Shown in the header only, never used to allow anything (checkout and the school pages check
+        // for themselves), so this person's copy is kept 30 seconds. The key carries their own id.
+        shared(
+          `header:${user.id}:${offer?._id ?? ""}:${user.roles.join()}`,
+          () =>
+            Promise.all([
+              offer ? PromotionRedemption.exists({ promotionId: offer._id, customerId: user.id }).then(Boolean) : false,
+              // a paused school has nothing to open, so it doesn't count
+              representsActiveSchool(user.id, user.roles),
+              Notification.countDocuments({ userId: user.id, readAt: null }),
+            ]),
+          30,
+        ),
+        // a delivered order waiting for "How did we do?" (not kept: it must not ask again once answered);
+        // never worth failing the page over
         shopper ? pendingFeedbackOrder(shopper.id).catch(() => null) : null,
-        Notification.countDocuments({ userId: user.id, readAt: null }),
       ])
-    : [null, null, null, 0];
+    : [[false, false, 0] as const, null];
   // someone who already used it isn't told about it again
   const welcome = usedWelcome ? null : offer;
   const text = copy[locale];

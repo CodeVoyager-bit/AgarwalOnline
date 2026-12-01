@@ -39,10 +39,15 @@ export default async function InventoryPage({
   const isOwner = hasPermission(user.roles, "settings:write");
   const params = await searchParams;
   const [products, variants, inventory, movements, starts, waitingDeletes] = await Promise.all([
-    Product.find(notDeleted).sort({ "name.en": 1 }).limit(500),
+    // only what the list reads; it used to stop at 500 products and load each one in full
+    Product.find(notDeleted).sort({ "name.en": 1 }).limit(5000).select("name status").lean<{ _id: unknown; name: { en: string }; status: string }[]>(),
     // purchase prices are read for owners only
-    ProductVariant.find(notDeleted).select(isOwner ? "+costPaise" : "").sort({ sku: 1 }).limit(2000),
-    InventoryItem.find({}).limit(2000),
+    ProductVariant.find(notDeleted)
+      .select(`productId sku label active${isOwner ? " +costPaise" : ""}`)
+      .sort({ sku: 1 })
+      .limit(10000)
+      .lean<{ _id: unknown; productId: unknown; sku: string; label: string; active?: boolean; costPaise?: number }[]>(),
+    InventoryItem.find({}).limit(10000).select("variantId onHand reserved alertBelow").lean<{ variantId: unknown; onHand: number; reserved: number; alertBelow?: number }[]>(),
     InventoryMovement.find({})
       .sort({ at: -1 })
       .limit(50)
@@ -51,13 +56,15 @@ export default async function InventoryPage({
     shopSettings("defaults"),
     ApprovalRequest.find({ kind: "delete-pack", state: "pending" }).select("targetId").lean<{ targetId: unknown }[]>(),
   ]);
+  const productOf = new Map(products.map((item) => [String(item._id), item]));
+  const stockOf = new Map(inventory.map((item) => [String(item.variantId), item]));
   const rows = variants.map((variant) => {
-    const product = products.find((item) => String(item._id) === String(variant.productId));
-    const stock = inventory.find((item) => String(item.variantId) === String(variant._id));
+    const product = productOf.get(String(variant.productId));
+    const stock = stockOf.get(String(variant._id));
     const onHand = stock?.onHand ?? 0;
     const reserved = stock?.reserved ?? 0;
     const available = Math.max(0, onHand - reserved);
-    const ownAlert = stock?.alertBelow as number | undefined;
+    const ownAlert = stock?.alertBelow;
     return { variant, product, onHand, reserved, available, ownAlert, alertBelow: ownAlert ?? DEFAULT_ALERT_BELOW };
   });
   const q = params.q?.trim().toLowerCase();

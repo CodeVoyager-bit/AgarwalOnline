@@ -7,6 +7,7 @@ import { shopperVisible } from "../catalog/visibility";
 import { rolesWith, type Permission } from "../auth/permissions";
 import { formatPrice } from "../display";
 import { schedulePush } from "../push/service";
+import { forget } from "../db/shop-cache";
 
 const recordId = z.preprocess(
   (value) => (typeof value === "string" ? value : String(value)),
@@ -91,6 +92,8 @@ export async function markNotification(customerId: string, input: unknown) {
     },
     { $set: { readAt: new Date() } },
   );
+  // the bell's number is kept a little while (header.tsx): count it again
+  forget(`header:${customerId}:`);
 }
 
 export async function notify(
