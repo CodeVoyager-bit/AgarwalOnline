@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, describe, it, expect } from "vitest";
+import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import mongoose from "mongoose";
 import { connectDB } from "../src/lib/db/connect";
 import {
@@ -212,6 +212,21 @@ describe.skipIf(!uri)("MongoDB catalog", () => {
     // MRP pricing everywhere, as in the real shop: the Offers and Deals links have nothing to show
     await ProductVariant.updateMany({}, [{ $set: { mrpPaise: "$pricePaise" } }], { updatePipeline: true });
     expect(await anyOnOffer()).toBe(false);
+  });
+  it("builds the menu's shelf list, the Offers link and the shelf photos without reading stock", async () => {
+    const reads = vi.spyOn(InventoryItem, "find");
+    try {
+      await catalogCategories();
+      await anyOnOffer();
+      await catalogSections();
+      expect(reads).not.toHaveBeenCalled();
+      // a product list still gets its counts
+      const rice = (await catalog({ slug: "rice-published" }))[0];
+      expect(reads).toHaveBeenCalled();
+      expect(rice.variants[0].available).toBe(7);
+    } finally {
+      reads.mockRestore();
+    }
   });
   it("takes odd values in the address in its stride instead of failing the page", async () => {
     const all = (await catalog()).length;
