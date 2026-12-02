@@ -6,7 +6,6 @@ import { hasPermission, type Permission } from "@/lib/auth/permissions";
 import { Order } from "@/lib/commerce/models";
 import { InventoryItem } from "@/lib/db/models";
 import { CODCollection } from "@/lib/operations/models";
-import { RefreshOnFocus } from "@/components/refresh-on-focus";
 import { dayLabel } from "@/lib/commerce/slots";
 import { ASAP_WINDOW } from "@/lib/commerce/delivery";
 import { ChevronDown, CircleCheck, Inbox, Plus } from "lucide-react";
@@ -201,7 +200,6 @@ export default async function Admin({
           </details>
         )}
       </section>
-      <RefreshOnFocus />
       <StatTiles
         items={[
           { label: "Orders today", value: today.orders, note: `Yesterday ${yesterday.orders}` },
