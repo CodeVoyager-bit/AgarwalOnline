@@ -1,3 +1,4 @@
+import { waitUntil } from "@vercel/functions";
 import mongoose, { type Schema } from "mongoose";
 import { bsonBytes, perf } from "../perf";
 
@@ -20,7 +21,7 @@ import { bsonBytes, perf } from "../perf";
 const SECONDS = Number(process.env.SHOP_CACHE_SECONDS ?? 60);
 const STALE_SECONDS = SECONDS * 5;
 
-type Entry = { at: number; value: Promise<unknown>; next?: Entry };
+type Entry = { at: number; value: Promise<unknown>; next?: Entry; pending?: boolean };
 // on globalThis, like the database client: a dev hot reload keeps one cache that the schemas' hooks empty
 const globalCache = globalThis as typeof globalThis & { shopCache?: { entries: Map<string, Entry>; changedAt: number } };
 const shop = (globalCache.shopCache ??= { entries: new Map(), changedAt: 0 });
@@ -36,6 +37,14 @@ export function shared<T>(key: string, load: () => Promise<T>, seconds = SECONDS
   // read before or just after a write: never trusted
   const age = hit && hit.at > shop.changedAt ? (now - hit.at) / 1000 : Infinity;
   const life = Math.min(seconds, SECONDS);
+  // A read of this key is already on its way (it started after the last write emptied the cache): everyone
+  // who asks meanwhile waits for that one. Without this, a slow database (a throttled link, a cold
+  // connection) made every page that arrived past the key's time start a read of its own. Off when the
+  // cache is off (the tests write to the database behind its back).
+  if (SECONDS > 0 && hit?.pending) {
+    perf.cache(key, "hit");
+    return hit.value as Promise<T>;
+  }
   if (hit && age < life) {
     perf.cache(key, "hit");
     return hit.value as Promise<T>;
@@ -58,6 +67,11 @@ export function shared<T>(key: string, load: () => Promise<T>, seconds = SECONDS
     };
     // a failed read isn't kept: the next page tries again
     entry.value.catch(() => shop.entries.get(key) === entry && shop.entries.delete(key));
+    entry.pending = true;
+    const settled = () => {
+      entry.pending = false;
+    };
+    entry.value.then(settled, settled);
     return entry;
   };
   // a little past its time: this page gets the copy that is here
@@ -65,6 +79,7 @@ export function shared<T>(key: string, load: () => Promise<T>, seconds = SECONDS
     perf.cache(key, "stale");
     if (!hit.next) {
       const next = (hit.next = read());
+      keepAwake(next.value);
       // takes its place once it has arrived, unless a write emptied the cache meanwhile
       next.value.then(
         () => shop.entries.get(key) === hit && shop.entries.set(key, next),
@@ -79,6 +94,19 @@ export function shared<T>(key: string, load: () => Promise<T>, seconds = SECONDS
   if (shop.entries.size >= 2000) shop.entries.clear();
   shop.entries.set(key, entry);
   return entry.value as Promise<T>;
+}
+
+/**
+ * A read that goes on behind a page is only finished if the server copy is told to stay awake until it
+ * is (Vercel suspends a copy once its response has gone). Bounded by the read itself and the function's
+ * own time limit. Elsewhere (a laptop, the tests, scripts) there is nothing to tell and this does nothing.
+ */
+function keepAwake(read: Promise<unknown>) {
+  try {
+    waitUntil(read.catch(() => undefined));
+  } catch {
+    // not on Vercel
+  }
 }
 
 /** Drops the copies whose key starts this way, on this server: for a change the schemas' hooks don't cover. */
