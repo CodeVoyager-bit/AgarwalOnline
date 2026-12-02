@@ -34,7 +34,8 @@ import { log } from "../logger";
 import { getEnv } from "../env";
 import { rateLimit } from "../auth/rate-limit";
 import { sendCode } from "../auth/sms";
-import { notify } from "../engagement/service";
+import { notify, notifyPermitted } from "../engagement/service";
+import { istDate } from "../commerce/delivery";
 import { doorUpi } from "../settings/shop";
 import { returnOffer } from "../promotions/service";
 import { Promotion } from "../promotions/models";
@@ -705,15 +706,23 @@ export async function partnerTransition(actorId: string, input: unknown) {
     log("warn", "delivery.code-not-sent", { orderId: data.orderId, error });
   }
 }
+/**
+ * The rider sets off (or tries again), or couldn't hand it over. A missed delivery keeps its reason;
+ * with `back` the rider is also bringing the parcel back, so it leaves their list for "Packed, no
+ * rider" in the same step and the customer hears once.
+ */
 async function moveDelivery(actorId: string, input: unknown) {
-  await actor(actorId, "delivery:assigned");
+  const rider = await actor(actorId, "delivery:assigned");
   const data = z
     .object({
       orderId: objectId,
-      next: z.enum(["out-for-delivery", "attempted", "failed"]),
-      reason: z.string().max(500).default(""),
+      next: z.enum(["out-for-delivery", "attempted"]),
+      reason: z.string().trim().max(500).default(""),
+      back: z.boolean().default(false),
     })
     .parse(input);
+  const missed = data.next === "attempted";
+  if (missed && data.reason.length < 5) throw Error("Enter the reason this delivery could not be completed.");
   await mongoose.connection.transaction(async (session) => {
     const order = await Order.findOne({
       _id: data.orderId,
@@ -722,45 +731,146 @@ async function moveDelivery(actorId: string, input: unknown) {
     }).session(session);
     if (!order) throw Error("This delivery is not assigned to you.");
     assertTransition("delivery", order.deliveryStatus, data.next);
-    if (
-      ["attempted", "failed"].includes(data.next) &&
-      data.reason.trim().length < 5
-    )
-      throw Error("Enter the reason this delivery could not be completed.");
-    if (["attempted", "failed"].includes(data.next))
+    if (missed)
       await DeliveryAttempt.create(
         [{ orderId: order._id, partnerId: actorId, reason: data.reason }],
         { session },
       );
     const previous = order.deliveryStatus;
     order.deliveryStatus = data.next;
+    await timeline(order._id, actorId, "delivery", previous, data.next, session, data.reason);
+    if (missed && data.back) await sendBack(order, rider, data.reason, session);
     await order.save({ session });
-    await timeline(
-      order._id,
-      actorId,
-      "delivery",
-      previous,
-      data.next,
-      session,
-      data.reason,
-    );
     await notify(
       {
         userId: order.customerId,
         type: "delivery",
-        title:
-          data.next === "out-for-delivery"
-            ? "Your order is on the way"
-            : "Delivery needs your attention",
-        body:
-          data.next === "out-for-delivery"
-            ? await customerMessage("outForDelivery", order.number)
-            : `${order.number}: ${data.reason}`,
+        title: missed ? "Delivery needs your attention" : "Your order is on the way",
+        body: !missed
+          ? await customerMessage("outForDelivery", order.number)
+          : `${order.number}: ${sentence(data.reason)} ${
+              data.back
+                ? "The shop will send it out again, and you’ll get a message when it’s on the way."
+                : "Our delivery partner will try again soon."
+            }`,
         href: `/account/orders/${order._id}`,
       },
       session,
     );
   });
+}
+
+/**
+ * A missed delivery the rider is bringing back: off their list and into "Packed, no rider", where the
+ * shop gives it to a rider again (or cancels it if the customer doesn't want it). Its stock stays set
+ * aside. The shop hears at once; the caller saves the order and tells the customer.
+ */
+async function sendBack(
+  order: OrderDoc,
+  rider: { _id: unknown; name?: string },
+  reason: string,
+  session: mongoose.ClientSession,
+) {
+  const name = rider.name || "The rider";
+  await takeOffRider(order, String(rider._id), session, `${name} couldn’t deliver it (${reason}) and is bringing the parcel back`);
+  await notifyPermitted(
+    "delivery:assign",
+    {
+      type: "delivery",
+      title: `${order.number} is coming back to the shop`,
+      body: `${name} couldn’t deliver it: ${sentence(reason)} Give it to a rider again, or cancel it if the customer doesn’t want it.`,
+      href: `/admin/orders/${order._id}#assign-rider`,
+    },
+    session,
+  );
+}
+
+/** After a missed delivery the rider gives up for now and brings the parcel back to the shop. */
+export async function bringBack(actorId: string, input: unknown) {
+  const rider = await actor(actorId, "delivery:assigned");
+  const { orderId } = z.object({ orderId: objectId }).parse(input);
+  await mongoose.connection.transaction(async (session) => {
+    const order = await Order.findOne({
+      _id: orderId,
+      assignedTo: actorId,
+      orderStatus: "confirmed",
+      deliveryStatus: "attempted",
+    }).session(session);
+    if (!order) throw Error("This delivery is not assigned to you or has already moved on.");
+    const attempt = await DeliveryAttempt.findOne({ orderId }).sort({ at: -1 }).session(session);
+    await sendBack(order, rider, attempt?.reason || "missed delivery", session);
+    await order.save({ session });
+    await tellCustomerTryAgain(order, session);
+  });
+}
+
+/** What a rider can report from a stop: one tap, so it can be done standing at the door. */
+export const RIDER_PROBLEMS = [
+  "Wrong or missing item in the parcel",
+  "The parcel is damaged",
+  "I can’t find the address",
+  "My vehicle broke down: I’ll be late",
+  "The customer wants to change something",
+  "Something else",
+] as const;
+
+/**
+ * The rider tells the shop about a problem on a stop that is theirs right now. Everyone who runs
+ * orders gets it in their bell (and on their phone if they turned that on) with a link to the order.
+ */
+export async function tellShop(actorId: string, input: unknown) {
+  const rider = await actor(actorId, "delivery:assigned");
+  const data = z
+    .object({
+      orderId: objectId,
+      problem: z.enum(RIDER_PROBLEMS, { error: "Select what the problem is." }),
+      note: z.string().trim().max(500).default(""),
+    })
+    .parse(input);
+  if (data.problem === "Something else" && data.note.length < 5) throw Error("Explain the problem in a few words.");
+  const order = await Order.findOne({
+    _id: data.orderId,
+    assignedTo: actorId,
+    orderStatus: "confirmed",
+    deliveryStatus: { $in: ["assigned", "out-for-delivery", "attempted"] },
+  }).select("number");
+  if (!order) throw Error("This delivery is not assigned to you or has already closed.");
+  // ten reports in 15 minutes is a rider in trouble, not a rider spamming
+  await rateLimit(`tell-shop:${actorId}`, 10);
+  await notifyPermitted("order:manage", {
+    type: "delivery",
+    title: `${rider.name} on ${order.number}: ${data.problem}`,
+    body: data.note || "Call them if you need to hear more.",
+    href: `/admin/orders/${order._id}`,
+  });
+  return "The shop has been told. If it is urgent, call the shop too.";
+}
+
+/**
+ * The rider has picked up every parcel due today (and any late one) and sets off with them all:
+ * each is started as if one by one, so each customer is told and sent their code.
+ */
+export async function startRound(actorId: string) {
+  await actor(actorId, "delivery:assigned");
+  const today = istDate(new Date());
+  const due = await Order.find({
+    assignedTo: actorId,
+    orderStatus: "confirmed",
+    deliveryStatus: "assigned",
+    $or: [{ deliveryDate: { $lte: today } }, { deliveryDate: null }],
+  }).select("_id");
+  if (!due.length) throw Error("There is nothing to start: every stop due today is already on its way.");
+  let started = 0;
+  for (const { _id } of due) {
+    try {
+      await partnerTransition(actorId, { orderId: String(_id), next: "out-for-delivery" });
+      started++;
+    } catch (error) {
+      // taken off the rider in the meantime: the rest still go
+      log("warn", "delivery.start-round-skipped", { orderId: String(_id), error });
+    }
+  }
+  return { started, total: due.length };
 }
 
 /** What the customer still owes on an order the store has closed. */

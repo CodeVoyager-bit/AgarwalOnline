@@ -14,6 +14,9 @@ import { Notification } from "../src/lib/engagement/models";
 import {
   assignDelivery,
   partnerTransition,
+  bringBack,
+  startRound,
+  tellShop,
   cancelByStore,
   retryDelivery,
   returnToShop,
@@ -301,7 +304,8 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
       await assignDelivery(admin, { orderId: id, partnerId: rider });
       await partnerTransition(rider, { orderId: id, next: "out-for-delivery" });
       await partnerTransition(rider, { orderId: id, next: "attempted", reason: "House locked" });
-      await partnerTransition(rider, { orderId: id, next: "failed", reason: "Still locked after retry" });
+      // riders no longer close a stop as failed; older orders still sit there
+      await Order.updateOne({ _id: id }, { deliveryStatus: "failed" });
 
       await retryDelivery(admin, { orderId: id });
       const back = await Order.findById(id);
@@ -335,6 +339,76 @@ describe.skipIf(!uri)("Store cancel, failed deliveries and rider changes", () =>
       expect(
         await Notification.countDocuments({ userId: customer, title: "Your delivery will be tried again" }),
       ).toBe(1);
+    });
+
+    it("goes straight back to Packed, no rider when the rider couldn't deliver and brings it back", async () => {
+      const id = await order(ready);
+      await assignDelivery(admin, { orderId: id, partnerId: rider });
+      await partnerTransition(rider, { orderId: id, next: "out-for-delivery" });
+      await expect(
+        partnerTransition(rider, { orderId: id, next: "attempted", reason: " ", back: true }),
+      ).rejects.toThrow("Enter the reason");
+      await partnerTransition(rider, { orderId: id, next: "attempted", reason: "Customer not available", back: true });
+
+      const back = await Order.findById(id);
+      expect([back.orderStatus, back.deliveryStatus, back.assignedTo]).toEqual(["confirmed", "unassigned", undefined]);
+      // the parcel is coming back to the shelf it was packed from: its stock stays set aside
+      expect(await InventoryReservation.countDocuments({ orderId: id, status: "active" })).toBe(2);
+      expect(await DeliveryAttempt.countDocuments({ orderId: id, reason: "Customer not available" })).toBe(1);
+      const steps = await OrderTimelineEvent.find({ orderId: id, dimension: "delivery" }).sort({ at: 1, _id: 1 });
+      expect(steps.slice(-2).map((e) => `${e.previous}→${e.next}`)).toEqual(["out-for-delivery→attempted", "attempted→unassigned"]);
+      expect(steps.at(-1)!.notes).toBe("Ramesh couldn’t deliver it (Customer not available) and is bringing the parcel back");
+      // the shop hears once; the customer hears once, with the reason
+      expect(await Notification.exists({ userId: admin, title: `${back.number} is coming back to the shop` })).toBeTruthy();
+      const told = await Notification.find({ userId: customer, title: "Delivery needs your attention" });
+      expect(told.map((n) => n.body)).toEqual([
+        `${back.number}: Customer not available. The shop will send it out again, and you’ll get a message when it’s on the way.`,
+      ]);
+      // and it can be given to any rider again
+      await assignDelivery(admin, { orderId: id, partnerId: otherRider });
+      expect(String((await Order.findById(id)).assignedTo)).toBe(otherRider);
+    });
+
+    it("can be brought back by the rider after a missed attempt, and only by that rider", async () => {
+      const id = await order({ ...ready, deliveryStatus: "attempted", assignedTo: rider });
+      await DeliveryAttempt.create({ orderId: id, partnerId: rider, reason: "Asked to come tomorrow" });
+      await expect(bringBack(otherRider, { orderId: id })).rejects.toThrow("not assigned to you");
+      await bringBack(rider, { orderId: id });
+      expect((await Order.findById(id)).deliveryStatus).toBe("unassigned");
+      expect((await OrderTimelineEvent.findOne({ orderId: id, next: "unassigned" })).notes).toContain("(Asked to come tomorrow)");
+      expect(await Notification.countDocuments({ userId: customer, title: "Your delivery will be tried again" })).toBe(1);
+      await expect(bringBack(rider, { orderId: id })).rejects.toThrow("not assigned to you");
+    });
+
+    it("tells the shop about a problem on the rider's own stop, and nobody else's", async () => {
+      const id = await order({ ...ready, deliveryStatus: "out-for-delivery", assignedTo: rider });
+      await expect(tellShop(otherRider, { orderId: id, problem: "The parcel is damaged" })).rejects.toThrow("not assigned to you");
+      await expect(tellShop(rider, { orderId: id, problem: "Something else", note: "hm" })).rejects.toThrow("Explain the problem");
+      await expect(tellShop(rider, { orderId: id, problem: "I lost the key" })).rejects.toThrow();
+      await tellShop(rider, { orderId: id, problem: "The parcel is damaged", note: "Box was crushed in the bag" });
+      const heard = await Notification.findOne({ userId: admin });
+      expect(heard?.title).toBe("Ramesh on AGS-TEST-1: The parcel is damaged");
+      expect(heard?.body).toBe("Box was crushed in the bag");
+      expect(heard?.href).toBe(`/admin/orders/${id}`);
+      // a customer isn't told: it is between the rider and the shop
+      expect(await Notification.exists({ userId: customer })).toBeFalsy();
+    });
+
+    it("starts every parcel due today in one go, leaving later days alone", async () => {
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+      const due = await order({ ...ready, deliveryStatus: "assigned", assignedTo: rider, deliveryDate: today });
+      const late = await order({ ...ready, deliveryStatus: "assigned", assignedTo: rider, deliveryDate: "2020-01-01" });
+      const later = await order({ ...ready, deliveryStatus: "assigned", assignedTo: rider });
+      const someoneElse = await order({ ...ready, deliveryStatus: "assigned", assignedTo: otherRider, deliveryDate: today });
+      expect(await startRound(rider)).toEqual({ started: 2, total: 2 });
+      const status = async (id: string) => (await Order.findById(id)).deliveryStatus;
+      expect(await Promise.all([due, late, later, someoneElse].map(status))).toEqual([
+        "out-for-delivery",
+        "out-for-delivery",
+        "assigned",
+        "assigned",
+      ]);
+      await expect(startRound(rider)).rejects.toThrow("nothing to start");
     });
 
     it("can be marked returned to shop: stock back on sale, order cancelled, offer given back", async () => {

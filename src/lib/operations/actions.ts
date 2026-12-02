@@ -9,6 +9,9 @@ import {
   savePacking,
   assignDelivery,
   partnerTransition,
+  bringBack,
+  startRound,
+  tellShop,
   sendDeliveryCodeForRider,
   completeDelivery,
   confirmDeliveryByOwner,
@@ -88,6 +91,9 @@ export async function operationAction(
         "packing",
         "assign",
         "delivery-status",
+        "bring-back",
+        "start-round",
+        "tell-shop",
         "send-delivery-code",
         "deliver",
         "confirm-delivery",
@@ -143,17 +149,34 @@ export async function operationAction(
         break;
       case "delivery-status": {
         const next = form.get("next");
+        // a reason picked from the list, or "Something else" in the rider's own words
+        const picked = String(form.get("reason") ?? "");
+        const back = form.get("then") === "back";
         await partnerTransition(user.id, {
           orderId,
           next,
-          reason: form.get("reason") ?? "",
+          reason: picked === "other" ? String(form.get("otherReason") ?? "") : picked,
+          back,
         });
         success =
           next === "out-for-delivery"
             ? "On the way: the customer has been told."
-            : "Attempt recorded, and the customer has been told why.";
-        // a closed stop leaves the rider's list: the list says it went through
-        if (next === "failed") landing = `/delivery?closed=${encodeURIComponent(String(orderId))}`;
+            : "Missed delivery saved, and the customer has been told why. It stays on your list to try again.";
+        // the stop leaves the rider's list: the list says what to do with the parcel
+        if (back) landing = `/delivery?back=${encodeURIComponent(String(orderId))}`;
+        break;
+      }
+      case "bring-back":
+        await bringBack(user.id, { orderId });
+        landing = `/delivery?back=${encodeURIComponent(String(orderId))}`;
+        break;
+      case "tell-shop":
+        success = await tellShop(user.id, { orderId, problem: form.get("problem"), note: form.get("note") ?? "" });
+        break;
+      // the button goes once nothing is left to start, taking its message with it: the list says it
+      case "start-round": {
+        const { started, total } = await startRound(user.id);
+        landing = `/delivery?started=${started}&of=${total}`;
         break;
       }
       case "send-delivery-code":
@@ -244,7 +267,7 @@ export async function operationAction(
     if (error instanceof z.ZodError) return { error: plainMessage(error) };
     const message = error instanceof Error ? error.message : "";
     if (
-      /^(This|Select|Complete|Confirm|Check |Packed|Nothing is packed|Delivery must|Enter the|A delivery|SMS|Unable to send|The collected|Invalid or expired|That code|Too many attempts|Delivery code|Explain|There is no cash)/.test(
+      /^(This|Select|Complete|Confirm|Check |Packed|Nothing is packed|Delivery must|Enter the|A delivery|SMS|Unable to send|The collected|Invalid or expired|That code|Too many attempts|Delivery code|Explain|Too many|There is no)/.test(
         message,
       )
     )
