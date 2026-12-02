@@ -71,3 +71,69 @@ describe("shop cache past its minute", () => {
     expect(await shared("flaky", async () => "third")).toBe("second");
   });
 });
+
+describe("one read at a time, and finished on Vercel", () => {
+  let shared: typeof import("../src/lib/db/shop-cache").shared;
+  beforeAll(async () => {
+    process.env.SHOP_CACHE_SECONDS = "60";
+    ({ shared } = await import("../src/lib/db/shop-cache"));
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for("@vercel/request-context")];
+  });
+  const after = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
+  const landed = () => new Promise((resolve) => setImmediate(resolve));
+
+  it("pages that ask while a read is still going share it, even once its time is over", async () => {
+    let reads = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const load = async () => {
+      reads++;
+      await gate;
+      return reads;
+    };
+    const first = shared("slow-db", load, 5);
+    // a slow database: more pages arrive after the key's five seconds, and none starts a read of its own
+    after(7);
+    const second = shared("slow-db", load, 5);
+    after(7);
+    const third = shared("slow-db", load, 5);
+    release();
+    expect(await Promise.all([first, second, third])).toEqual([1, 1, 1]);
+    expect(reads).toBe(1);
+  });
+
+  it("starts a new read once the one that was going has arrived", async () => {
+    let reads = 0;
+    const load = async () => ++reads;
+    expect(await shared("then-again", load, 5)).toBe(1);
+    after(6);
+    expect(await shared("then-again", load, 5)).toBe(2);
+  });
+
+  it("tells Vercel to keep the copy awake for the read behind a page, once, and a failing read does not reject", async () => {
+    const kept: Promise<unknown>[] = [];
+    (globalThis as Record<symbol, unknown>)[Symbol.for("@vercel/request-context")] = {
+      get: () => ({ waitUntil: (promise: Promise<unknown>) => kept.push(promise) }),
+    };
+    let reads = 0;
+    const load = async () => {
+      if (++reads === 2) throw new Error("the cluster is unreachable");
+      return reads;
+    };
+    expect(await shared("kept-awake", load, 5, 30)).toBe(1);
+    after(10);
+    // two pages at once past the fresh time: both get the old copy, one read starts, one is kept awake for
+    expect(await Promise.all([shared("kept-awake", load, 5, 30), shared("kept-awake", load, 5, 30)])).toEqual([1, 1]);
+    expect(reads).toBe(2);
+    expect(kept).toHaveLength(1);
+    await landed();
+    await expect(kept[0]).resolves.toBeUndefined();
+    // the failed read was dropped; the old copy is still shown, and the next page tries again
+    expect(await shared("kept-awake", load, 5, 30)).toBe(1);
+    expect(reads).toBe(3);
+  });
+});
