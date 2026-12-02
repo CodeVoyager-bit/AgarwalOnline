@@ -1,4 +1,5 @@
-import type { Schema } from "mongoose";
+import mongoose, { type Schema } from "mongoose";
+import { bsonBytes, perf } from "../perf";
 
 /**
  * What every shopper page reads but staff rarely change (products, packs and prices, review
@@ -35,18 +36,33 @@ export function shared<T>(key: string, load: () => Promise<T>, seconds = SECONDS
   // read before or just after a write: never trusted
   const age = hit && hit.at > shop.changedAt ? (now - hit.at) / 1000 : Infinity;
   const life = Math.min(seconds, SECONDS);
-  if (hit && age < life) return hit.value as Promise<T>;
+  if (hit && age < life) {
+    perf.cache(key, "hit");
+    return hit.value as Promise<T>;
+  }
   // the oldest copy this page may be shown while a fresh read goes on behind it
   // (none when the cache is switched off, as in the tests)
   const oldest = SECONDS === 0 ? 0 : (staleUpTo ?? (seconds >= SECONDS ? life + STALE_SECONDS : 0));
   const read = (): Entry => {
-    const entry: Entry = { at: now, value: load().then(freeze) };
+    // counted for the `perf.minute` line: how often this copy reads each kind of data again, how long
+    // it takes and how many bytes come back (before compression)
+    const started = performance.now();
+    const entry: Entry = {
+      at: now,
+      value: load()
+        .then(freeze)
+        .then((value) => {
+          perf.cacheRead(key, performance.now() - started, bsonBytes((doc) => mongoose.mongo.BSON.calculateObjectSize(doc), value));
+          return value;
+        }),
+    };
     // a failed read isn't kept: the next page tries again
     entry.value.catch(() => shop.entries.get(key) === entry && shop.entries.delete(key));
     return entry;
   };
   // a little past its time: this page gets the copy that is here
   if (hit && age < oldest) {
+    perf.cache(key, "stale");
     if (!hit.next) {
       const next = (hit.next = read());
       // takes its place once it has arrived, unless a write emptied the cache meanwhile
@@ -57,6 +73,7 @@ export function shared<T>(key: string, load: () => Promise<T>, seconds = SECONDS
     }
     return hit.value as Promise<T>;
   }
+  perf.cache(key, "miss");
   const entry = read();
   // per-person copies add up on a server that lives for days: past this many, start over
   if (shop.entries.size >= 2000) shop.entries.clear();

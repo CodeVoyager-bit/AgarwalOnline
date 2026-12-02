@@ -2,6 +2,7 @@ import { attachDatabasePool } from "@vercel/functions/db-connections";
 import mongoose from "mongoose";
 import { getEnv } from "../env";
 import { log } from "../logger";
+import { perf, serverSelectionLog, SLOW_MS } from "../perf";
 type MongoClient = InstanceType<typeof mongoose.mongo.MongoClient>;
 const globalDB = globalThis as typeof globalThis & {
   mongoPromise?: Promise<typeof mongoose>;
@@ -23,10 +24,12 @@ if (DEPLOY) {
 
 /**
  * Logs what keeps pages waiting: a command, or a wait for a connection, that took `ms` or more, and
- * every command that failed (a timeout on a dead connection among them). Only the command's name and
- * collection: the queries themselves hold customers' details.
+ * every command that failed (a timeout on a dead connection among them), and feeds the counters
+ * behind the `perf.minute` line (src/lib/perf.ts). Only the command's name and collection: the
+ * queries themselves hold customers' details. A duplicate-key or write-conflict answer is the code's
+ * own guard working, so it is counted but not logged.
  */
-export function watchSlowQueries(client: Pick<MongoClient, "on">, ms = 2000) {
+export function watchSlowQueries(client: Pick<MongoClient, "on">, ms = SLOW_MS) {
   // which collection each command in flight is on: the events that end one don't say
   const inFlight = new Map<number, string>();
   const take = (requestId: number) => {
@@ -35,21 +38,71 @@ export function watchSlowQueries(client: Pick<MongoClient, "on">, ms = 2000) {
     return collection;
   };
   client.on("commandStarted", ({ requestId, commandName, command }) => {
+    perf.commandStarted();
     const target = command.collection ?? command[commandName];
     if (typeof target === "string") inFlight.set(requestId, target);
   });
-  client.on("commandSucceeded", ({ requestId, commandName, duration }) => {
+  client.on("commandSucceeded", ({ requestId, commandName, duration, reply }) => {
+    perf.commandEnded();
     const collection = take(requestId);
-    if (duration >= ms) log("warn", "db.slow", { command: commandName, collection, ms: Math.round(duration) });
+    // how big the answer was, only for commands slow enough to ask whether the link or the cluster was slow
+    const bytes = duration >= 200 ? replyBytes(reply) : undefined;
+    perf.command(collection, duration, bytes);
+    if (duration >= ms) log("warn", "db.slow", { command: commandName, collection, ms: Math.round(duration), bytes });
   });
   client.on("commandFailed", ({ requestId, commandName, duration, failure }) => {
-    log("warn", "db.failed", { command: commandName, collection: take(requestId), ms: Math.round(duration), reason: failure.name });
+    perf.commandEnded();
+    const collection = take(requestId);
+    const { expected } = perf.commandFailed(failure as { name?: string; code?: unknown }, duration);
+    if (expected) return;
+    const given = (failure as { code?: unknown }).code;
+    const errno = typeof given === "number" ? given : undefined;
+    log("warn", "db.failed", { command: commandName, collection, ms: Math.round(duration), reason: failure.name, errno });
   });
   client.on("connectionCheckedOut", ({ durationMS }) => {
+    perf.checkedOut(durationMS);
     if (durationMS >= ms) log("warn", "db.slow-connection", { ms: Math.round(durationMS) });
   });
   client.on("connectionCheckOutFailed", ({ durationMS, reason }) => {
+    perf.checkOutFailed();
     log("warn", "db.no-connection", { ms: Math.round(durationMS), reason });
+  });
+}
+
+/** The BSON size of a command's reply, or undefined when it can't be worked out. */
+function replyBytes(reply: unknown) {
+  try {
+    return reply && typeof reply === "object" ? mongoose.mongo.BSON.calculateObjectSize(reply as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The pool and the servers, for the `perf.minute` line: how long a new connection took to be ready
+ * (DNS, secure handshake, login), why connections closed ("error" is a dead one), a pool cleared after
+ * a network error, and the server monitor's heartbeats (a round trip to the cluster that asks for
+ * nothing, so it shows the link without any query or payload in it). These events are rare or small;
+ * only the ones that point at a stall get a line of their own.
+ */
+export function watchPool(client: Pick<MongoClient, "on">, ms = SLOW_MS) {
+  client.on("connectionReady", ({ durationMS }) => {
+    perf.connectionReady(durationMS);
+    if (durationMS >= ms) log("warn", "db.slow-connect", { ms: Math.round(durationMS) });
+  });
+  client.on("connectionClosed", ({ reason }) => perf.connectionClosed(String(reason)));
+  client.on("connectionCheckedIn", () => perf.checkedIn());
+  client.on("connectionPoolCleared", () => perf.poolCleared());
+  client.on("serverHeartbeatSucceeded", ({ duration }) => perf.heartbeat(duration, false));
+  client.on("serverHeartbeatFailed", ({ duration, failure }) => {
+    perf.heartbeat(duration, true);
+    log("warn", "db.heartbeat-failed", { ms: Math.round(duration), reason: failure?.name });
+  });
+  client.on("serverDescriptionChanged", ({ previousDescription, newDescription }) => {
+    if (newDescription.type === "Unknown" && previousDescription.type !== "Unknown") {
+      perf.serverUnknown();
+      log("warn", "db.server-unknown", { was: previousDescription.type });
+    }
   });
 }
 
@@ -90,9 +143,13 @@ export function mongoClient(uri = getEnv().MONGODB_URI): MongoClient {
       compressors: ["zlib"],
       // for watchSlowQueries
       monitorCommands: true,
+      // the driver's own notice that it is waiting for a server to choose (src/lib/perf.ts); nothing else is logged
+      mongodbLogPath: serverSelectionLog,
+      mongodbLogComponentSeverities: { serverSelection: "info" },
     });
     if (DEPLOY) attachDatabasePool(client);
     watchSlowQueries(client);
+    watchPool(client);
     globalDB.mongoClients.set(uri, client);
   }
   return client;
@@ -136,7 +193,9 @@ export async function connectDB() {
       // a test or script that connected Mongoose its own way keeps that connection
       if (mongoose.connection.readyState !== mongoose.ConnectionStates.disconnected) return mongoose;
       const client = mongoClient();
+      const started = performance.now();
       await client.connect();
+      perf.connected(performance.now() - started);
       mongoose.connection.setClient(client);
       void (DEPLOY ? indexesOncePerDeploy(client.db(), DEPLOY) : authIndexes(client.db())).catch((error) =>
         log("warn", "db.indexes-failed", { error }),
