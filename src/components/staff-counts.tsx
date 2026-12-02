@@ -18,8 +18,8 @@ export function useRefreshStaffCounts() {
 }
 
 /**
- * Asks /api/staff/counts when the workspace opens, on page changes (at most every 10 s), when
- * the tab comes back into view and every minute while it's open. A failed ask keeps the last numbers.
+ * Asks /api/staff/counts when the workspace opens and on page changes (at most every 10 s), with no
+ * timer of its own: a refresh gets the numbers too. A failed ask keeps the last numbers.
  */
 export function StaffCountsProvider({ children }: { children: ReactNode }) {
   const [counts, setCounts] = useState<StaffCountsResponse>(EMPTY);
@@ -42,16 +42,9 @@ export function StaffCountsProvider({ children }: { children: ReactNode }) {
     if (Date.now() - last.current > 10_000) void refresh();
   }, [pathname, refresh]);
   useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    const timer = window.setInterval(onVisible, 60_000);
     return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      window.clearInterval(timer);
       inflight.current?.abort();
-      // a cancelled ask mustn't count as asked, or a remount would wait for the next tick
+      // a cancelled ask mustn't count as asked, or a remount would skip its first ask
       last.current = 0;
     };
   }, [refresh]);

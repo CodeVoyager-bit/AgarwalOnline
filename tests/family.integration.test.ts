@@ -199,6 +199,9 @@ describe.skipIf(!uri)("Families", () => {
     expect((await familyOfOwner()).children[0]).toMatchObject({ className: "5", year: family.academicYear(new Date()) });
     await expect(family.saveChild(stranger, { childId: child, name: "X", className: "1" })).rejects.toThrow("not in your family");
     await expect(family.saveChild(owner, { name: "Y", className: "Class 5" })).rejects.toThrow("Pick the child’s class.");
+    // a second Aarav would look the same in "Who is it for?"; editing Aarav himself keeps his name
+    await expect(family.saveChild(partner, { name: "aarav", className: "1" })).rejects.toThrow("You already have a child named Aarav");
+    await family.saveChild(partner, { childId: child, name: "AARAV", school: "St. Mary's", className: "5" });
     await expect(family.removeChild(stranger, child)).rejects.toThrow("not in your family");
     await family.removeChild(owner, child);
     expect((await familyOfOwner()).children).toHaveLength(0);

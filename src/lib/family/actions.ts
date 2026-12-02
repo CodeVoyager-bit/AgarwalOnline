@@ -60,9 +60,10 @@ export async function familyAction(_state: MutationState, form: FormData): Promi
         });
         break;
       case "kit": {
-        // Buy kit: into the basket, then checkout with the order already tagged to the child
-        await kitToBasket(user.id, form.get("childId"));
-        next = `/checkout?for=${encodeURIComponent(String(form.get("childId")))}`;
+        // Buy kit: into the basket, then checkout with the order already tagged to the child. Who an
+        // order is for covers all of it, so with other things in the basket the parent picks instead.
+        const { others } = await kitToBasket(user.id, form.get("childId"));
+        next = `/checkout?${others ? "kit" : "for"}=${encodeURIComponent(String(form.get("childId")))}`;
         break;
       }
       case "promote":

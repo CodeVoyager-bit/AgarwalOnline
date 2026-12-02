@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { usePathname } from "next/navigation";
 import { Check, Heart } from "lucide-react";
 import { listAction } from "@/lib/lists/actions";
 import { Popover } from "./popover";
 import { safeAction } from "./safe-action";
+import { mark, useHeart } from "./wishlist-button";
 
 const saveToBoard = safeAction(listAction);
 
@@ -13,7 +15,7 @@ const saveToBoard = safeAction(listAction);
 export function SaveToBoard({
   productId,
   variantId,
-  saved,
+  saved: drawn,
   boards,
   mr,
 }: {
@@ -23,7 +25,15 @@ export function SaveToBoard({
   boards: { id: string; name: string; has: boolean }[];
   mr: boolean;
 }) {
-  const [state, action, pending] = useActionState(saveToBoard, {});
+  const [state, action, pending] = useActionState(async (before: { error?: string; success?: string }, form: FormData) => {
+    const after = await saveToBoard(before, form);
+    // a board keeps the product in Saved too, so the hearts say so
+    if (!after.error) mark(productId, true);
+    return after;
+  }, {});
+  // the Saved row is the heart: it shows at once, and so do the hearts on this page's cards
+  const { saved, error, tap } = useHeart(productId, drawn);
+  const here = usePathname();
   const common = (
     <>
       <input type="hidden" name="intent" value="save" />
@@ -46,7 +56,8 @@ export function SaveToBoard({
         {common}
         {/* the Saved row asks for a state, not a toggle: on a stale page it used to remove what it meant to save */}
         <input type="hidden" name="want" value={saved ? "0" : "1"} />
-        <button name="board" value="saved" aria-pressed={saved} disabled={pending}>
+        <input type="hidden" name="then" value={here} />
+        <button formAction={tap} aria-pressed={saved}>
           <Heart size={18} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
           <span>{mr ? "जतन केलेले" : "Saved"}</span>
           {saved && <Check size={18} aria-hidden="true" />}
@@ -74,7 +85,7 @@ export function SaveToBoard({
           {mr ? "जतन करा" : "Save"}
         </button>
       </form>
-      {state.error && <p role="alert" className="error-message">{state.error}</p>}
+      {(error ?? state.error) && <p role="alert" className="error-message">{error ?? state.error}</p>}
       {state.success && <p role="status" className="success-message">{state.success}</p>}
     </Popover>
   );

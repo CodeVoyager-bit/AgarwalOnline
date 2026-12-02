@@ -1,3 +1,4 @@
+import { attachDatabasePool } from "@vercel/functions/db-connections";
 import mongoose from "mongoose";
 import { getEnv } from "../env";
 import { log } from "../logger";
@@ -18,6 +19,38 @@ const DEPLOY = process.env.VERCEL_DEPLOYMENT_ID;
 if (DEPLOY) {
   mongoose.set("autoIndex", false);
   mongoose.set("autoCreate", false);
+}
+
+/**
+ * Logs what keeps pages waiting: a command, or a wait for a connection, that took `ms` or more, and
+ * every command that failed (a timeout on a dead connection among them). Only the command's name and
+ * collection: the queries themselves hold customers' details.
+ */
+export function watchSlowQueries(client: Pick<MongoClient, "on">, ms = 2000) {
+  // which collection each command in flight is on: the events that end one don't say
+  const inFlight = new Map<number, string>();
+  const take = (requestId: number) => {
+    const collection = inFlight.get(requestId);
+    inFlight.delete(requestId);
+    return collection;
+  };
+  client.on("commandStarted", ({ requestId, commandName, command }) => {
+    const target = command.collection ?? command[commandName];
+    if (typeof target === "string") inFlight.set(requestId, target);
+  });
+  client.on("commandSucceeded", ({ requestId, commandName, duration }) => {
+    const collection = take(requestId);
+    if (duration >= ms) log("warn", "db.slow", { command: commandName, collection, ms: Math.round(duration) });
+  });
+  client.on("commandFailed", ({ requestId, commandName, duration, failure }) => {
+    log("warn", "db.failed", { command: commandName, collection: take(requestId), ms: Math.round(duration), reason: failure.name });
+  });
+  client.on("connectionCheckedOut", ({ durationMS }) => {
+    if (durationMS >= ms) log("warn", "db.slow-connection", { ms: Math.round(durationMS) });
+  });
+  client.on("connectionCheckOutFailed", ({ durationMS, reason }) => {
+    log("warn", "db.no-connection", { ms: Math.round(durationMS), reason });
+  });
 }
 
 /**
@@ -45,13 +78,21 @@ export function mongoClient(uri = getEnv().MONGODB_URI): MongoClient {
       // cluster's 500 connections; then every page failed for ~5 minutes (load test 2026-10-24). A guest
       // page needs 0–3 queries and a signed-in one ~13 short ones, so 5 at a time is plenty per copy.
       maxPoolSize: 5,
-      // each new connection to Atlas is a full secure handshake, so one is kept warm per server
-      // (src/instrumentation.ts opens it at start); the rest open in parallel when a page needs
-      // them and close after a minute idle, instead of four per server held open forever
-      minPoolSize: 1,
       maxConnecting: 4,
-      maxIdleTimeMS: 60_000,
+      // On Vercel a copy sleeps between visits, and a connection held open over the sleep could be dead
+      // on waking: the next query then waited out the 15 s above (live site, 2026-12-01). So there none is
+      // held: idle ones close after 5 s, and attachDatabasePool keeps the copy awake that long to do it.
+      // Elsewhere one stays warm (src/instrumentation.ts opens it at start), the rest close after a minute.
+      minPoolSize: DEPLOY ? 0 : 1,
+      maxIdleTimeMS: DEPLOY ? 5_000 : 60_000,
+      // The free cluster slows down past 10 GB out in a week, counted as the bytes travel; the shelf alone
+      // is megabytes, several times smaller compressed. zlib is built into Node.
+      compressors: ["zlib"],
+      // for watchSlowQueries
+      monitorCommands: true,
     });
+    if (DEPLOY) attachDatabasePool(client);
+    watchSlowQueries(client);
     globalDB.mongoClients.set(uri, client);
   }
   return client;

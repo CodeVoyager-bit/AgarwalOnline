@@ -14,6 +14,7 @@ export function FilterBar({
   submitLabel = "Show results",
   clearHref,
   clearLabel = "Clear",
+  navigate,
 }: {
   /** Accessible name, e.g. "Filter customers". */
   label: string;
@@ -23,13 +24,15 @@ export function FilterBar({
   /** Omit when there is nothing to reset to. */
   clearHref?: string;
   clearLabel?: string;
+  /** For a list that filters in the browser: takes each new address itself (filter-live.tsx). */
+  navigate?: (href: string) => boolean;
 }) {
   return (
     <form className="audit-filters" role="search" aria-label={label}>
       {children}
       {/* the list answers as you type or pick (filter-live.tsx); it reads the address, hence Suspense */}
       <Suspense fallback={null}>
-        <LiveFilter />
+        <LiveFilter navigate={navigate} />
       </Suspense>
       <FilterMore />
       <button className="primary-button">{submitLabel}</button>

@@ -119,13 +119,16 @@ describe.skipIf(!uri)("School kits", () => {
     const [info] = await kits.childKits((await family.familyOf(parent))!);
     // the total is what Buy kit can put in the basket: the short line counts only what is in stock
     expect(info.kit).toMatchObject({ lines: 2, totalPaise: 15000, unavailable: 1 });
-    expect(await kits.kitToBasket(partner, await aarav())).toEqual({ added: 2, skipped: 1 });
+    expect(await kits.kitToBasket(partner, await aarav())).toEqual({ added: 2, skipped: 1, others: false });
     const lines = await CartLine.find({ customerId: partner });
     expect(Object.fromEntries(lines.map((l) => [String(l.variantId), l.quantity]))).toEqual({ [pen]: 2, [pencil]: 1 });
     // tapping Buy kit again (Back, then the button) tops up to the kit instead of doubling it
     await kits.kitToBasket(partner, await aarav());
     const again = await CartLine.find({ customerId: partner });
     expect(Object.fromEntries(again.map((l) => [String(l.variantId), l.quantity]))).toEqual({ [pen]: 2, [pencil]: 1 });
+    // with other things already in the basket, checkout can't mark the whole order as the child's
+    await CartLine.create({ customerId: parent, variantId: new mongoose.Types.ObjectId(), quantity: 1 });
+    expect((await kits.kitToBasket(parent, await aarav())).others).toBe(true);
     await expect(kits.kitToBasket(other, await aarav())).rejects.toThrow("not in your family");
   });
 

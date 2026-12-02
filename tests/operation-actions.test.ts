@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
     savePacking: vi.fn(),
     assignDelivery: vi.fn(),
     partnerTransition: vi.fn(),
+    bringBack: vi.fn(),
+    startRound: vi.fn(async () => ({ started: 2, total: 3 })),
+    tellShop: vi.fn(async () => "The shop has been told."),
     requestDeliveryOTP: vi.fn(),
     sendDeliveryCodeForRider: vi.fn(async () => "Code sent"),
     completeDelivery: vi.fn(),
@@ -69,7 +72,8 @@ describe("Order page steps whose panel goes away", () => {
 
   it.each([
     [{ operation: "deliver", code: "246810", cashRupees: "320.00" }, "completeDelivery", "done"],
-    [{ operation: "delivery-status", next: "failed", reason: "Customer cancelled at the door" }, "partnerTransition", "closed"],
+    [{ operation: "delivery-status", next: "attempted", reason: "Customer not available", then: "back" }, "partnerTransition", "back"],
+    [{ operation: "bring-back" }, "bringBack", "back"],
   ] as const)(
     "a rider's stop that leaves the list lands on the list saying so (%s)",
     async (fields, step, said) => {
@@ -85,9 +89,25 @@ describe("Order page steps whose panel goes away", () => {
     const say = async (fields: Record<string, string>) =>
       (await operationAction({}, form({ ...fields, orderId: ORDER }))).success;
     expect(await say({ operation: "delivery-status", next: "out-for-delivery" })).toBe("On the way: the customer has been told.");
-    expect(await say({ operation: "delivery-status", next: "attempted", reason: "Door locked" })).toMatch(/^Attempt recorded/);
+    expect(await say({ operation: "delivery-status", next: "attempted", reason: "Door locked", then: "later" })).toMatch(
+      /^Missed delivery saved.*stays on your list/,
+    );
+    expect(await say({ operation: "tell-shop", problem: "The parcel is damaged" })).toBe("The shop has been told.");
     expect(await say({ operation: "send-delivery-code" })).toBe("Code sent");
     expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("a rider's own words replace 'Something else', and only 'bring it back' takes the stop off the list", async () => {
+    await operationAction({}, form({ operation: "delivery-status", next: "attempted", reason: "other", otherReason: "Gate welded shut", then: "later", orderId: ORDER }));
+    expect(mocks.service.partnerTransition).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ reason: "Gate welded shut", back: false }));
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("Start all comes back to the list with how many went out", async () => {
+    await expect(operationAction({}, form({ operation: "start-round" }))).rejects.toMatchObject({
+      url: "/delivery?started=2&of=3",
+      type: "replace",
+    });
   });
 
   it("stays on the form with a plain message when the step is refused", async () => {

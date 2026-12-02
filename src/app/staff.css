@@ -241,3 +241,69 @@
 .pin-add h2 { margin: 0 0 12px; font-size: 1.05rem; }
 .pin-add-form { max-width: 380px; }
 .pin-add-area { margin: -4px 0 0; }
+
+/* ---------- The rider's day (/delivery) and stop (/delivery/orders/[id]), phone first ---------- */
+.rider-board { display: grid; gap: 14px; margin-bottom: 8px; }
+.rider-board .panel { margin: 0; }
+.rider-board h2 { margin: 0 0 12px; font-size: 1.1rem; }
+.rider-progress-body { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 16px; }
+.rider-ring { width: 112px; height: 112px; }
+.rider-ring circle { fill: none; stroke-width: 10; }
+.rider-ring-track { stroke: var(--line); }
+.rider-ring-done { stroke: var(--brand); stroke-linecap: round; transition: stroke-dashoffset var(--ease); }
+.rider-ring text { fill: var(--ink); text-anchor: middle; }
+.rider-ring-count { font-size: 22px; font-weight: 700; }
+.rider-ring-label { font-size: 11px; fill: var(--muted); }
+.rider-counts { margin: 0; padding: 0; list-style: none; }
+.rider-counts a { display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; align-items: center; gap: 8px; min-height: 40px; color: var(--ink); text-decoration: none; }
+.rider-counts li + li { border-top: 1px solid var(--line); }
+.rider-counts .is-warn a { color: var(--warning); }
+.rider-money h2 { display: flex; justify-content: space-between; gap: 12px; }
+.rider-money dl { display: grid; gap: 6px; margin: 0 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.rider-money dl div { display: flex; justify-content: space-between; gap: 12px; }
+.rider-money dt { color: var(--muted); }
+.rider-money dd { margin: 0; font-variant-numeric: tabular-nums; }
+.rider-pocket p { margin: 0 0 10px; }
+.rider-handovers summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.stop-row.is-next { border-color: var(--brand); box-shadow: inset 4px 0 0 var(--brand); }
+.stop-next { color: var(--brand); font-size: 0.75rem; font-style: normal; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+/* Call, WhatsApp and Map: three equal thumb-sized buttons, icon over the word on a phone */
+.stop-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+.stop-actions a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; }
+.rider-address { margin: 0 0 12px; font-size: 1.05rem; overflow-wrap: anywhere; }
+.rider-collect { display: grid; gap: 2px; margin: 16px 0; padding: 14px 16px; border-radius: var(--r); background: var(--success-bg); color: var(--success); font-size: 1.35rem; font-weight: 700; }
+.rider-collect.is-cod { background: var(--brand-soft); color: var(--ink); }
+.rider-collect small { color: var(--muted); font-size: 0.85rem; font-weight: 500; }
+.rider-step { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.rider-step h2 { margin: 0 0 6px; }
+.rider-side { display: grid; gap: 16px; align-content: start; }
+.rider-side .panel { margin: 0; }
+.missed-form .pay-choices { margin: 0; padding: 0; border: 0; }
+.missed-form legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
+.missed-form .checkbox-label > span { display: grid; gap: 2px; }
+.missed-form .checkbox-label small { color: var(--muted); font-weight: 400; }
+.missed-form .other-reason { display: none; }
+.missed-form:has(input[name="reason"][value="other"]:checked) .other-reason { display: grid; }
+@media (max-width: 760px) {
+  .stop-actions a { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 0.8rem; }
+  .rider-home .workspace-heading .secondary-button, .rider-stop .rider-step .primary-button, .rider-round .primary-button, .rider-round .secondary-button { width: 100%; }
+}
+@media (min-width: 761px) {
+  .rider-board { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
+/* the rider's home: Stops, Cash and History as one row of big tabs */
+.rider-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 0 0 16px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--paper); }
+.rider-tabs a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 6px 10px; border-radius: var(--r-pill); color: var(--ink); font-weight: 600; text-decoration: none; }
+.rider-tabs a[aria-current="page"] { background: var(--brand); color: var(--on-brand); }
+.rider-tabs b { padding: 1px 8px; border-radius: var(--r-pill); background: var(--brand-soft); color: var(--on-brand-soft, var(--ink)); font-size: 0.75rem; }
+.rider-tabs a[aria-current="page"] b { background: var(--on-brand); color: var(--brand); }
+.rider-round { display: grid; gap: 12px; align-content: start; }
+.rider-round h2, .rider-round p { margin: 0; }
+.rider-round .secondary-button { justify-content: center; gap: 8px; }
+.rider-pocket-line { color: var(--muted); }
+.rider-pocket-line a { font-weight: 600; }
+h2.rider-stops-head { margin: 24px 0 8px; }
+/* what the rider tells the shop from a stop: the reasons stack, one big target each */
+.problem-form .pay-choices { margin: 0; padding: 0; border: 0; }
+.problem-form legend { margin-bottom: 6px; padding: 0; font-weight: 600; }

@@ -35,6 +35,9 @@ const VIEWS: Record<string, string> = {
   "/catalog/shelf": "/catalog?category=stationery&in=work",
   // Settings with one section open (on a phone the list gives way to it): service areas, which holds a table
   "/super-admin/areas": "/super-admin#areas",
+  // the rider's home has three tabs; the stops are the page itself
+  "/delivery/cash": "/delivery?tab=cash",
+  "/delivery/history": "/delivery?tab=history",
 };
 // ONLY=/catalog,/catalog/shelf checks just those: a quick look while working on a page
 const only = process.env.ONLY?.split(",");

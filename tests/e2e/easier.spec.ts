@@ -276,11 +276,14 @@ test("hearts show what the shopper saved, after a reload too", async ({ browser 
   await WishlistItem.deleteMany({});
   await page.goto("/catalog?q=load more pen 1");
   const card = page.locator("main .product-grid > *").first();
-  await card.getByRole("button", { name: /^Save .* to wishlist$/ }).click();
-  await expect(card.getByRole("button", { name: /^Remove .* from wishlist$/ })).toHaveAttribute("aria-pressed", "true");
+  // a toggle keeps its name; pressed says it's saved, at once, while the save runs behind it
+  const heart = card.getByRole("button", { name: /^Save .* to wishlist$/ });
+  await heart.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => WishlistItem.countDocuments()).toBe(1);
   await page.reload();
   const again = page.locator("main .product-grid > *").first();
-  await expect(again.getByRole("button", { name: /^Remove .* from wishlist$/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(again.getByRole("button", { name: /^Save .* to wishlist$/ })).toHaveAttribute("aria-pressed", "true");
   expect(await WishlistItem.countDocuments()).toBe(1);
   await page.context().close();
 });

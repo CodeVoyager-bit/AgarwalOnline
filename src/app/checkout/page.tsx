@@ -17,7 +17,7 @@ import { codeProblem, quoteCart, shopOffers } from "@/lib/promotions/service";
 import { CouponPicker } from "@/components/coupon-picker";
 import { familyPeople } from "@/lib/family/service";
 export const metadata = { title: "Checkout", robots: { index: false } };
-export default async function Checkout({ searchParams }: { searchParams: Promise<{ for?: string }> }) {
+export default async function Checkout({ searchParams }: { searchParams: Promise<{ for?: string; kit?: string }> }) {
   // no account yet: offer sign-in or sign-up in a popup, and come back here afterwards
   if (!(await currentUser()))
     return (
@@ -72,8 +72,10 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
   const subtotal = cart.reduce((n, line) => n + line.pricePaise * line.quantity, 0);
   // in a family, the order is tagged with who it is for; "Buy kit" arrives with the child picked
   const people = await familyPeople(user.id);
-  const wanted = (await searchParams).for;
+  const { for: wanted, kit } = await searchParams;
   const defaultFor = people?.some((person) => person.id === wanted) ? wanted : user.id;
+  // "Buy kit" with other things already in the basket: the order isn't marked as the child's
+  const kitChild = people?.find((person) => person.id === kit)?.label.split(" · ")[0];
   const promotionCode = (await cookies()).get("ags_promotion")?.value;
   const quote = await quoteCart(cart, {
     code: promotionCode,
@@ -132,34 +134,42 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
           forId={defaultFor !== user.id ? defaultFor : undefined}
         />
       ) : (
-        <CheckoutForm
-          onlineEnabled={paymentsEnabled()}
-          addresses={options}
-          delivery={delivery}
-          cutoffHour={rules.cutoffHour}
-          subtotal={subtotal}
-          promotionDiscount={quote.promotionDiscountPaise}
-          promotionName={quote.appliedPromotion?.name}
-          coupons={
-            <CouponPicker
-              compact
-              offers={offers}
-              applied={
-                quote.appliedPromotion
-                  ? { ...quote.appliedPromotion, savePaise: quote.promotionDiscountPaise }
-                  : undefined
-              }
-              typedCode={promotionCode}
-              codeIssue={codeIssue}
-            />
-          }
-          defaultAddressId={defaultOption?.id}
-          defaultMethod={profile?.preferredPaymentMethod ?? "cod"}
-          threshold={rules.freeThresholdPaise}
-          idempotencyKey={randomUUID()}
-          people={people}
-          defaultFor={defaultFor}
-        />
+        <>
+          {kitChild && (
+            <p className="notice">
+              Your basket has other things besides {kitChild}’s kit, so this order isn’t marked as {kitChild}’s. Pick who it’s
+              for below: it counts for one person.
+            </p>
+          )}
+          <CheckoutForm
+            onlineEnabled={paymentsEnabled()}
+            addresses={options}
+            delivery={delivery}
+            cutoffHour={rules.cutoffHour}
+            subtotal={subtotal}
+            promotionDiscount={quote.promotionDiscountPaise}
+            promotionName={quote.appliedPromotion?.name}
+            coupons={
+              <CouponPicker
+                compact
+                offers={offers}
+                applied={
+                  quote.appliedPromotion
+                    ? { ...quote.appliedPromotion, savePaise: quote.promotionDiscountPaise }
+                    : undefined
+                }
+                typedCode={promotionCode}
+                codeIssue={codeIssue}
+              />
+            }
+            defaultAddressId={defaultOption?.id}
+            defaultMethod={profile?.preferredPaymentMethod ?? "cod"}
+            threshold={rules.freeThresholdPaise}
+            idempotencyKey={randomUUID()}
+            people={people}
+            defaultFor={defaultFor}
+          />
+        </>
       )}
     </section>
   );
