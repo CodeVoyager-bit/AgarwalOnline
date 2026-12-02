@@ -46,6 +46,21 @@ describe("shop cache past its minute", () => {
     expect(await shared("stock-late", load, 5)).toBe(2);
   });
 
+  it("shows stock up to the age its caller allows while one read goes on behind the page", async () => {
+    let reads = 0;
+    const load = async () => ++reads;
+    await shared("stock-stale", load, 5, 30);
+    after(10);
+    // past its five seconds, two pages at once get the old copy and one read starts
+    expect(await Promise.all([shared("stock-stale", load, 5, 30), shared("stock-stale", load, 5, 30)])).toEqual([1, 1]);
+    expect(reads).toBe(2);
+    await landed();
+    expect(await shared("stock-stale", load, 5, 30)).toBe(2);
+    // past the age it allows, the page waits for a fresh read
+    after(31);
+    expect(await shared("stock-stale", load, 5, 30)).toBe(3);
+  });
+
   it("keeps the old copy when the fresh read fails, and tries again for the next page", async () => {
     expect(await shared("flaky", async () => "first")).toBe("first");
     after(90);

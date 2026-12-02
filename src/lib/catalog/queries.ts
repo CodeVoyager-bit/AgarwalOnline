@@ -100,35 +100,34 @@ type Shelf = {
   providers: Map<string, ProviderLabel>;
 };
 
+type Catalogue = Omit<Shelf, "available">;
+
 /**
- * Everything a product list needs, shared by every list on the page: the home page asks for
- * three lists and the product page two. Products, packs and review scores come from the shop
- * cache (src/lib/db/shop-cache.ts), which any edit to them empties. Stock changes with every
- * order, so it is kept for five seconds only: a page is about that old by the time it is read
- * anyway, and checkout counts the stock itself before taking an order.
+ * Everything a product list needs except stock, shared by every list on the page: the home page
+ * asks for three lists and the product page two. Products, packs and review scores come from the
+ * shop cache (src/lib/db/shop-cache.ts), which any edit to them empties. The header's shelf list,
+ * the Offers link and the shelf photos read only this: they never look at quantities, so no page
+ * waits on stock for its menu.
  */
-const shelfFor = cache(async (audience: "customers" | "schools"): Promise<Shelf> => {
+const catalogueFor = cache(async (audience: "customers" | "schools"): Promise<Catalogue> => {
   await connectDB();
-  const [{ products, variants, reviews, providers }, inventory] = await Promise.all([
-    shared(`shelf:${audience}`, async () => {
-      const [products, variants, reviews, providers] = await Promise.all([
-        Product.find(audience === "schools" ? schoolVisible : shopperVisible)
-          .sort({ bestseller: -1, createdAt: 1 })
-          .limit(SHELF_LIMIT)
-          .lean<Doc[]>(),
-        // a hidden pack isn't offered; older packs have no flag and stay on
-        ProductVariant.find({ active: { $ne: false } }).lean<Doc[]>(),
-        ProductReview.aggregate<{ _id: unknown; rating: number; reviewCount: number }>([
-          { $match: { status: "published" } },
-          { $group: { _id: "$productId", rating: { $avg: "$rating" }, reviewCount: { $sum: 1 } } },
-        ]),
-        // only approved ones: a provider still waiting for an owner isn't named to shoppers
-        Provider.find({ status: "active" }).select("name town").lean<Doc[]>(),
-      ]);
-      return { products, variants, reviews, providers };
-    }),
-    shared("stock", () => InventoryItem.find({}).select("variantId onHand reserved").lean<Doc[]>(), 5),
-  ]);
+  const { products, variants, reviews, providers } = await shared(`shelf:${audience}`, async () => {
+    const [products, variants, reviews, providers] = await Promise.all([
+      Product.find(audience === "schools" ? schoolVisible : shopperVisible)
+        .sort({ bestseller: -1, createdAt: 1 })
+        .limit(SHELF_LIMIT)
+        .lean<Doc[]>(),
+      // a hidden pack isn't offered; older packs have no flag and stay on
+      ProductVariant.find({ active: { $ne: false } }).lean<Doc[]>(),
+      ProductReview.aggregate<{ _id: unknown; rating: number; reviewCount: number }>([
+        { $match: { status: "published" } },
+        { $group: { _id: "$productId", rating: { $avg: "$rating" }, reviewCount: { $sum: 1 } } },
+      ]),
+      // only approved ones: a provider still waiting for an owner isn't named to shoppers
+      Provider.find({ status: "active" }).select("name town").lean<Doc[]>(),
+    ]);
+    return { products, variants, reviews, providers };
+  });
   const byProduct = new Map<string, Doc[]>();
   for (const variant of variants) {
     const key = String(variant.productId);
@@ -139,9 +138,6 @@ const shelfFor = cache(async (audience: "customers" | "schools"): Promise<Shelf>
     byId: new Map(products.map((product) => [String(product._id), product])),
     variants: byProduct,
     variantById: new Map(variants.map((variant) => [String(variant._id), variant])),
-    available: new Map(
-      inventory.map((item) => [String(item.variantId), Math.max(0, (item.onHand ?? 0) - (item.reserved ?? 0))]),
-    ),
     reviews: new Map(
       reviews.map((row: { _id: unknown; rating: number; reviewCount: number }) => [
         String(row._id),
@@ -152,13 +148,33 @@ const shelfFor = cache(async (audience: "customers" | "schools"): Promise<Shelf>
   };
 });
 
+/**
+ * The same with stock. Stock changes with every order, so it is kept for five seconds; past that, a
+ * copy up to 30 seconds old is shown while one fresh read goes on behind the page, so a page never
+ * waits for stock after the first read. Checkout counts the stock itself before taking an order, so a
+ * card can still show a pack for a few seconds after it sells out, and the order is refused.
+ */
+const shelfFor = cache(async (audience: "customers" | "schools"): Promise<Shelf> => {
+  await connectDB();
+  const [catalogue, inventory] = await Promise.all([
+    catalogueFor(audience),
+    shared("stock", () => InventoryItem.find({}).select("variantId onHand reserved").lean<Doc[]>(), 5, 30),
+  ]);
+  return {
+    ...catalogue,
+    available: new Map(
+      inventory.map((item) => [String(item.variantId), Math.max(0, (item.onHand ?? 0) - (item.reserved ?? 0))]),
+    ),
+  };
+});
+
 /** What shoppers can buy now, with packs and stock: the basket reads its lines from here too. */
 export const shopShelf = () => shelfFor("customers");
 
 /** A photo for each shelf: its most popular product's own. For the shelf rail and the home tiles. */
 export const shelfPhotos = cache(async () => {
   const photos = new Map<string, string>();
-  for (const product of (await shelfFor("customers")).products)
+  for (const product of (await catalogueFor("customers")).products)
     if (product.image && !photos.has(product.categorySlug)) photos.set(product.categorySlug, product.image);
   return photos;
 });
@@ -291,7 +307,7 @@ export const allShelves = async () => {
   return all.filter((category) => !sections.has(category.id));
 };
 /** The shelves with something on sale on them, as their own shelf or an extra one. */
-const stocked = async () => new Set((await shelfFor("customers")).products.flatMap((p) => shelvesOf(p as { categorySlug: string; alsoOn?: string[] })));
+const stocked = async () => new Set((await catalogueFor("customers")).products.flatMap((p) => shelvesOf(p as { categorySlug: string; alsoOn?: string[] })));
 /**
  * The shelves shoppers see, in the shop's order; from the shop cache, since every page's menu and
  * footer list them. An empty one stays out of the shop until it has a product (staff always see it).
@@ -333,7 +349,7 @@ export const catalogSections = async () => {
  * from the shelf the page already holds; the layout used to build the whole catalogue on every page for it.
  */
 export const anyOnOffer = cache(async () => {
-  const shelf = await shelfFor("customers");
+  const shelf = await catalogueFor("customers");
   return shelf.products.some((p) =>
     (shelf.variants.get(String(p._id)) ?? []).some((v) => v.pricePaise < v.mrpPaise),
   );
