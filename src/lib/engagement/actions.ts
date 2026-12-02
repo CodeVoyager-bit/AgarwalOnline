@@ -26,8 +26,8 @@ export async function wishlistAction(
       want === "1" || want === "0"
         ? await setWishlist(user.id, form.get("productId"), want === "1")
         : await toggleWishlist(user.id, form.get("productId"));
-    revalidatePath("/", "layout");
-    revalidatePath("/account/wishlist");
+    // no revalidatePath: in an action it re-renders the whole page the shopper is on. The heart has
+    // shown the tap already (wishlist-button.tsx); other pages read Saved afresh when visited.
     return { success: saved ? "Saved" : "Removed", saved };
   } catch (e) {
     // the heart keeps showing what is really saved: an empty heart here used to mean "still saved"

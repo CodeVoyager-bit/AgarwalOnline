@@ -162,12 +162,13 @@ export async function saveChild(userId: string, input: unknown) {
   const { childId, ...child } = childInput.parse(input);
   await customer(userId);
   const now = academicYear(new Date());
-  const before = childId
-    ? (await Family.findOne({ adults: userId, "children._id": childId }).select("children"))?.children.find(
-        (c: { _id: unknown }) => String(c._id) === childId,
-      )
-    : undefined;
-  const fields = { ...child, year: before?.year > now ? before.year : now };
+  const children: { _id: unknown; name: string; year: string }[] =
+    (await Family.findOne({ adults: userId }).select("children"))?.children ?? [];
+  const before = childId ? children.find((c) => String(c._id) === childId) : undefined;
+  // two of the same name look alike in "Who is it for?" and on kit notices
+  const twin = children.find((c) => String(c._id) !== childId && c.name.localeCompare(child.name, "en", { sensitivity: "base" }) === 0);
+  if (twin) throw Error(`You already have a child named ${twin.name}. Add a surname or nickname so you can tell them apart.`);
+  const fields = { ...child, year: before && before.year > now ? before.year : now };
   const result = childId
     ? await Family.updateOne(
         { adults: userId, "children._id": childId },

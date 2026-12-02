@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { connectDB } from "../db/connect";
 import { AuditLog } from "../db/models";
+import { CartLine } from "../commerce/models";
 import { addLinesToBasket, objectId } from "../commerce/service";
 import { actor } from "../operations/service";
 import { notify } from "../engagement/service";
@@ -162,7 +163,10 @@ export async function childKits(family: { children: KitChild[] }) {
   );
 }
 
-/** Buy kit: the child's current kit into the basket, capped at stock like any other list. */
+/**
+ * Buy kit: the child's current kit into the basket, capped at stock like any other list.
+ * `others`: the basket already held other things, so the order can't simply be the child's.
+ */
 export async function kitToBasket(userId: string, childInput: unknown) {
   const childId = objectId.parse(childInput);
   await connectDB();
@@ -176,7 +180,11 @@ export async function kitToBasket(userId: string, childInput: unknown) {
     status: "published",
   }).collation(SCHOOL_COLLATION);
   if (!kit) throw Error("This kit is not available yet.");
-  return addLinesToBasket(userId, kit.items, { atLeast: true });
+  const others = await CartLine.exists({
+    customerId: userId,
+    variantId: { $nin: kit.items.map((item: { variantId: unknown }) => item.variantId) },
+  });
+  return { ...(await addLinesToBasket(userId, kit.items, { atLeast: true })), others: Boolean(others) };
 }
 
 /** The yearly question: moved up a class, or staying, for the school's newer year. */

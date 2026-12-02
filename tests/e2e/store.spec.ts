@@ -754,9 +754,9 @@ test("a family: start it, add a child, and a partner joins with the one-time lin
     await partner.getByRole("button", { name: /Join .Sharma family./ }).click();
     await expect(partner).toHaveURL(/\/account\/family$/);
     await expect(partner.getByText("Class 5 · St. Mary's")).toBeVisible();
-    // one link, one person: it no longer opens
+    // one link, one person: it no longer opens, and says so
     await partner.goto(invite);
-    await expect(partner.getByRole("heading", { name: /couldn.t find/ })).toBeVisible();
+    await expect(partner.getByRole("heading", { name: "This invite link no longer works" })).toBeVisible();
   } finally {
     await context.close();
   }
