@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   Clock3,
+  Smartphone,
   Store,
   Truck,
   Wallet,
@@ -39,6 +40,10 @@ const copy = {
     kitEyebrow: (name: string) => `For ${name}`,
     kitTitle: (className: string) => `${className} kit from the store`,
     kitCta: "See the kit",
+    appEyebrow: "On your phone",
+    appTitle: "Get the Agarwal Online app",
+    appLine: "One tap opens the shop, with your basket and orders.",
+    appCta: "Get the app",
     andMore: " and more",
     faq: "Questions people ask",
     productsCount: (n: number) => (n === 1 ? "1 product" : `${n} products`),
@@ -74,6 +79,10 @@ const copy = {
     kitEyebrow: (name: string) => `${name} साठी`,
     kitTitle: (className: string) => `${className} शालेय संच`,
     kitCta: "संच पाहा",
+    appEyebrow: "तुमच्या फोनवर",
+    appTitle: "अग्रवाल ऑनलाइन ॲप मिळवा",
+    appLine: "एका टॅपमध्ये दुकान उघडते, तुमची बास्केट आणि ऑर्डरसह.",
+    appCta: "ॲप मिळवा",
     andMore: " आणि आणखी",
     faq: "नेहमीचे प्रश्न",
     productsCount: (n: number) => `${n} उत्पादने`,
@@ -294,6 +303,15 @@ export default async function Home() {
             </span>
           </Link>
         )}
+        {/* on the first screen, where a phone sees it; hidden inside the app itself (shop.css) */}
+        <Link href="/app" className="kit-slot app-slot">
+          <span className="eyebrow">{t.appEyebrow}</span>
+          <strong>{t.appTitle}</strong>
+          <span className="slot-line">{t.appLine}</span>
+          <span className="slot-cta">
+            <Smartphone size={16} aria-hidden="true" /> {t.appCta}
+          </span>
+        </Link>
       </section>
       <div className="page-container home">
         {sections.length > 0 ? (
