@@ -172,3 +172,60 @@ export const sectionJsonLd = (origin: string, section: { slug: string; name: str
     { "@type": "ListItem", position: 2, name: section.name, item: `${origin}/shop/${section.slug}` },
   ],
 });
+
+/** The FAQ's `[label](/href)` links as plain words, or with the full address for a reader that can't click. */
+const plainLinks = (text: string, origin?: string) =>
+  text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label: string, href: string) => (origin ? `${label} (${origin}${href})` : label));
+
+/** The home page's questions, in the words the page shows, for Google and AI answers to quote. */
+export const faqJsonLd = (faq: { q: string; a: string }[]) => ({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: plainLinks(a) } })),
+});
+
+/**
+ * /llms.txt (llmstxt.org): the shop in plain words for AI assistants (ChatGPT, Perplexity, Gemini, Claude),
+ * so "stationery shop in Nagothane" or "Agrawal store Nagothane" is answered from the shop's own facts.
+ * Built from the saved details, live sections and the home FAQ, never written by hand, so it can't promise
+ * what the shop has changed or switched off.
+ */
+export function llmsText(
+  origin: string,
+  shop: Pick<TaxProfile, "legalName" | "address" | "phone" | "email">,
+  areas: string[],
+  sections: { slug: string; name: string; shelves: string[]; count: number }[],
+  faq: { q: string; a: string }[],
+) {
+  const sells = listed(sections.map((section) => section.name.toLowerCase()));
+  return [
+    `# ${STORE}`,
+    "",
+    `> ${STORE} (${new URL(origin).host}) is the website of Agarwal General Store (also spelled Agrawal, Aggarwal or Aggrawal), a shop in Bazar Peth, Nagothane, Raigad district, Maharashtra, India.${sells ? ` People order ${sells} online for same-day home delivery from the shop.` : ""}`,
+    "",
+    `- Shop: ${shop.legalName}, ${shop.address}`,
+    ...(shop.phone ? [`- Phone: +91 ${shop.phone}`] : []),
+    ...(shop.email ? [`- Email: ${shop.email}`] : []),
+    ...(areas.length ? [`- Delivers to: ${areas.join(", ")}`] : []),
+    ...(sections.length
+      ? [
+          "",
+          "## Sections",
+          "",
+          ...sections.map(
+            (s) => `- [${s.name}](${origin}/shop/${s.slug}): ${s.count} ${s.count === 1 ? "product" : "products"}; ${s.shelves.join(", ")}`,
+          ),
+        ]
+      : []),
+    "",
+    "## Questions people ask",
+    ...faq.flatMap(({ q, a }) => ["", `### ${q}`, "", plainLinks(a, origin)]),
+    "",
+    "## More",
+    "",
+    `- [All products](${origin}/catalog): search, prices and stock`,
+    `- [Check delivery area](${origin}/serviceability): by PIN code`,
+    `- [Sitemap](${origin}/sitemap.xml): every product page`,
+    "",
+  ].join("\n");
+}

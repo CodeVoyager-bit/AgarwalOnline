@@ -28,7 +28,7 @@ import { advertisable, liveOffers, offerSaving, runningAt } from "@/lib/promotio
 import { deliveryPromise } from "@/lib/commerce/delivery";
 import { formatPrice, minutesUntilCutoff } from "@/lib/display";
 import { taxProfile } from "@/lib/tax/profile";
-import { jsonLd, storeJsonLd, websiteJsonLd } from "@/lib/seo";
+import { faqJsonLd, jsonLd, storeJsonLd, websiteJsonLd } from "@/lib/seo";
 import { getEnv } from "@/lib/env";
 import { paymentsEnabled } from "@/lib/payments/provider";
 import { doorUpi, fill, frontWords, shopSettings } from "@/lib/settings/shop";
@@ -233,7 +233,7 @@ export default async function Home() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd([websiteJsonLd(getEnv().APP_ORIGIN), storeJsonLd(shop, areaDocs, getEnv().APP_ORIGIN)]) }}
+        dangerouslySetInnerHTML={{ __html: jsonLd([websiteJsonLd(getEnv().APP_ORIGIN), storeJsonLd(shop, areaDocs, getEnv().APP_ORIGIN), faqJsonLd(faq)]) }}
       />
       <section className="opener" aria-labelledby="welcome-title">
         <span className="hero-badge">{frontWords(front, "heroBadge", locale)}</span>

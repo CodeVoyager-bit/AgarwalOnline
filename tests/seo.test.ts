@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogItem } from "../src/lib/catalog/queries";
-import { aisleDescription, aisleSummary, clip, jsonLd, productDescription, productJsonLd, sectionJsonLd, sectionTitle, storeJsonLd, websiteJsonLd } from "../src/lib/seo";
+import { aisleDescription, aisleSummary, clip, faqJsonLd, jsonLd, llmsText, productDescription, productJsonLd, sectionJsonLd, sectionTitle, storeJsonLd, websiteJsonLd } from "../src/lib/seo";
 
 const origin = "https://agarwalonline.in";
 const pen = {
@@ -119,5 +119,37 @@ describe("Sections and spellings", () => {
   it("lists the ways people misspell the shop's name", () => {
     const names = storeJsonLd({ legalName: "Agarwal Online", address: "Bazar Peth" }, [], origin).alternateName;
     expect(names).toEqual(expect.arrayContaining(["Agrawal General Store", "Aggarwal General Store", "Aggrawal General Store"]));
+  });
+});
+
+describe("AI search (GEO)", () => {
+  const faq = [{ q: "How much is delivery?", a: "Free from ₹499. See [Refunds](/p/refunds)." }];
+
+  it("gives the FAQ the page's own words, without link markup", () => {
+    expect(faqJsonLd(faq).mainEntity[0]).toEqual({
+      "@type": "Question",
+      name: "How much is delivery?",
+      acceptedAnswer: { "@type": "Answer", text: "Free from ₹499. See Refunds." },
+    });
+  });
+
+  it("writes llms.txt from the shop's live facts: spellings, sections with links, answers with full addresses", () => {
+    const text = llmsText(
+      origin,
+      { legalName: "Agarwal General Stores", address: "Bazar Peth, Nagothane", phone: "7249402063" },
+      ["Nagothane"],
+      [{ slug: "stationery", name: "Stationery", shelves: ["Pens", "Pencils"], count: 2 }],
+      faq,
+    );
+    expect(text.startsWith("# Agarwal Online\n\n> Agarwal Online (agarwalonline.in)")).toBe(true);
+    expect(text).toContain("Agrawal, Aggarwal or Aggrawal");
+    expect(text).toContain("People order stationery online");
+    expect(text).toContain("- Phone: +91 7249402063");
+    expect(text).not.toContain("Email:");
+    expect(text).toContain(`- [Stationery](${origin}/shop/stationery): 2 products; Pens, Pencils`);
+    expect(text).toContain(`See Refunds (${origin}/p/refunds).`);
+    const empty = llmsText(origin, { legalName: "A", address: "B" }, [], [], faq);
+    expect(empty).not.toContain("People order");
+    expect(empty).not.toContain("## Sections");
   });
 });
