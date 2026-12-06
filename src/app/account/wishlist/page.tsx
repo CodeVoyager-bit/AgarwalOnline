@@ -5,7 +5,7 @@ import { WishlistItem } from "@/lib/engagement/models";
 import { catalog } from "@/lib/catalog/queries";
 import { productImages } from "@/lib/catalog/images";
 import { User } from "@/lib/db/models";
-import { describeItems, firstName, listsFor } from "@/lib/lists/service";
+import { describeGroups, firstName, listsFor } from "@/lib/lists/service";
 import { listAction } from "@/lib/lists/actions";
 import { formatPrice } from "@/lib/display";
 import { currentLocale } from "@/lib/i18n";
@@ -41,7 +41,7 @@ export default async function SavedPage() {
   );
   const boards = [...owned, ...shared];
   const [contents, people] = await Promise.all([
-    Promise.all(boards.map((board) => describeItems(board.items))),
+    describeGroups(boards.map((board) => board.items)),
     User.find({ _id: { $in: boards.flatMap((board) => [board.ownerId, ...board.collaborators]) } }).select("name"),
   ]);
   const nameOf = (id: unknown) => firstName(people.find((p) => String(p._id) === String(id))?.name);

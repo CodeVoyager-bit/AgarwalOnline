@@ -6,7 +6,7 @@ import { addLinesToBasket, objectId } from "../commerce/service";
 import { actor } from "../operations/service";
 import { notify } from "../engagement/service";
 import { ShoppingList } from "../lists/models";
-import { describeItems } from "../lists/service";
+import { describeGroups, describeItems } from "../lists/service";
 import { CLASSES, Family, SCHOOL_COLLATION, SchoolKit, classLabel } from "./models";
 import { academicYear } from "./service";
 
@@ -126,9 +126,9 @@ type KitChild = { _id: unknown; name: string; school: string; className: string;
 /** For each child: their kit this year with its total, and whether the school has a newer year's kits. */
 export async function childKits(family: { children: KitChild[] }) {
   await connectDB();
-  return Promise.all(
+  const found = await Promise.all(
     family.children.map(async (child) => {
-      if (!child.school) return { childId: String(child._id), kit: null, next: null };
+      if (!child.school) return { child, kit: null, newer: null };
       const [kit, newer] = await Promise.all([
         // a child still on last school year's class is not offered last year's list: once June has
         // passed, "Buy the kit" for Class 5 2026-27 would be the wrong books for a child now in Class 6
@@ -142,25 +142,30 @@ export async function childKits(family: { children: KitChild[] }) {
           .collation(SCHOOL_COLLATION)
           .select("year"),
       ]);
-      const rows = kit ? await describeItems(kit.items) : [];
-      const index = CLASSES.indexOf(child.className as (typeof CLASSES)[number]);
-      return {
-        childId: String(child._id),
-        kit: kit
-          ? {
-              year: kit.year as string,
-              lines: rows.length,
-              // what Buy kit can actually put in the basket: no more than is in stock
-              totalPaise: rows.reduce((sum, row) => sum + row.pricePaise * Math.min(row.quantity, Math.max(0, row.available)), 0),
-              unavailable: rows.filter((row) => row.available < row.quantity).length,
-              images: rows.slice(0, 3).map((row) => ({ image: row.image, slug: row.slug })),
-            }
-          : null,
-        // "Is Aarav going into Class 6 for 2027-28?" once the school's next year is out
-        next: newer && index >= 0 && index < CLASSES.length - 1 ? { year: newer.year as string, className: CLASSES[index + 1] } : null,
-      };
+      return { child, kit, newer };
     }),
   );
+  // every child's kit lines in one set of queries, not one set for each child
+  const lines = await describeGroups(found.map(({ kit }) => kit?.items ?? []));
+  return found.map(({ child, kit, newer }, at) => {
+    const rows = lines[at];
+    const index = CLASSES.indexOf(child.className as (typeof CLASSES)[number]);
+    return {
+      childId: String(child._id),
+      kit: kit
+        ? {
+            year: kit.year as string,
+            lines: rows.length,
+            // what Buy kit can actually put in the basket: no more than is in stock
+            totalPaise: rows.reduce((sum, row) => sum + row.pricePaise * Math.min(row.quantity, Math.max(0, row.available)), 0),
+            unavailable: rows.filter((row) => row.available < row.quantity).length,
+            images: rows.slice(0, 3).map((row) => ({ image: row.image, slug: row.slug })),
+          }
+        : null,
+      // "Is Aarav going into Class 6 for 2027-28?" once the school's next year is out
+      next: newer && index >= 0 && index < CLASSES.length - 1 ? { year: newer.year as string, className: CLASSES[index + 1] } : null,
+    };
+  });
 }
 
 /**

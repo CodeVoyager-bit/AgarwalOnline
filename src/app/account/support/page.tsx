@@ -3,7 +3,8 @@ import { MessagesSquare } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeading } from "@/components/page-heading";
 import { requirePage } from "@/lib/auth/session";
-import { ChatConversation, ChatMessage, ChatReceipt } from "@/lib/chat/models";
+import { ChatConversation } from "@/lib/chat/models";
+import { unreadCounts } from "@/lib/chat/service";
 import { ActionForm } from "@/components/action-form";
 import { PolicyNotice } from "@/components/policy-notice";
 import { conversationAction } from "@/lib/chat/actions";
@@ -14,21 +15,8 @@ export default async function Support() {
   const conversations = await ChatConversation.find({ customerId: user.id })
     .sort({ updatedAt: -1 })
     .limit(50);
-  const rows = await Promise.all(
-    conversations.map(async (c) => {
-      const receipt = await ChatReceipt.findOne({
-        conversationId: c._id,
-        userId: user.id,
-      });
-      const unread = await ChatMessage.countDocuments({
-        conversationId: c._id,
-        internal: false,
-        senderId: { $ne: user.id },
-        sequence: { $gt: receipt?.readSequence ?? 0 },
-      });
-      return { id: String(c._id), title: c.title, status: c.status, unread };
-    }),
-  );
+  const unread = await unreadCounts(user.id, conversations.map((c) => c._id));
+  const rows = conversations.map((c) => ({ id: String(c._id), title: c.title, status: c.status, unread: unread.get(String(c._id)) ?? 0 }));
   return (
     <section className="page-container">
       <PageHeading

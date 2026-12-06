@@ -16,7 +16,7 @@ import { CLASSES, SchoolKit, classLabel } from "@/lib/family/models";
 import { academicYear } from "@/lib/family/service";
 import { kitAction } from "@/lib/family/staff-actions";
 import { ShoppingList } from "@/lib/lists/models";
-import { describeItems } from "@/lib/lists/service";
+import { describeGroups } from "@/lib/lists/service";
 import { formatPrice } from "@/lib/display";
 export const metadata = { title: "School kits", robots: { index: false } };
 
@@ -98,8 +98,10 @@ export default async function KitsPage({
     ShoppingList.find({ ownerId: user.id, kind: "board" }).sort({ updatedAt: -1 }).select("name items"),
   ]);
   const editing = edit && mongoose.isValidObjectId(edit) ? await SchoolKit.findById(edit) : null;
-  const rows = editing ? await describeItems(editing.items) : [];
-  const described = await Promise.all(kits.map(async (kit) => [String(kit._id), await describeItems(kit.items)] as const));
+  // every kit's lines, and the one being edited, in one set of queries
+  const kitLines = await describeGroups([...kits.map((kit) => kit.items), editing?.items ?? []]);
+  const rows = kitLines[kits.length];
+  const described = kits.map((kit, index) => [String(kit._id), kitLines[index]] as const);
   const totals = new Map(described.map(([id, lines]) => [id, lines.reduce((sum, line) => sum + line.pricePaise * line.quantity, 0)]));
   const buyable = new Map(described.map(([id, lines]) => [id, lines.length]));
   const thisYear = academicYear(new Date());

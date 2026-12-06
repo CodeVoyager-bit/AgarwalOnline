@@ -7,8 +7,8 @@ import { DataTable } from "@/components/data-table";
 import { StatusPill } from "@/components/status-pill";
 import { When } from "@/components/when";
 import { requirePage } from "@/lib/auth/session";
-import { chatIdentity, scope } from "@/lib/chat/service";
-import { ChatConversation, ChatMessage, ChatReceipt } from "@/lib/chat/models";
+import { chatIdentity, scope, unreadCounts } from "@/lib/chat/service";
+import { ChatConversation } from "@/lib/chat/models";
 import { CHAT_VIEWS, chatStatusLabel, type ChatView } from "@/lib/chat/labels";
 export const metadata = { title: "Support chats", robots: { index: false } };
 
@@ -29,20 +29,8 @@ export default async function SupportQueue({
   })
     .sort({ updatedAt: -1 })
     .limit(100);
-  const rows = await Promise.all(
-    conversations.map(async (conversation) => {
-      const receipt = await ChatReceipt.findOne({
-        conversationId: conversation._id,
-        userId: user.id,
-      });
-      const unread = await ChatMessage.countDocuments({
-        conversationId: conversation._id,
-        senderId: { $ne: user.id },
-        sequence: { $gt: receipt?.readSequence ?? 0 },
-      });
-      return { conversation, unread };
-    }),
-  );
+  const unreadBy = await unreadCounts(user.id, conversations.map((conversation) => conversation._id), { internal: true });
+  const rows = conversations.map((conversation) => ({ conversation, unread: unreadBy.get(String(conversation._id)) ?? 0 }));
   const filtered = Boolean(view || term);
   const waiting = rows.filter(({ conversation }) => conversation.status === "waiting-support").length;
   return (

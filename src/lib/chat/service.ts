@@ -289,3 +289,32 @@ export async function changeConversation(userId: string, input: unknown) {
     },
   );
 }
+
+/**
+ * Messages each conversation holds that this person hasn't read, for a whole list at once: one
+ * query for their receipts and one for the counts, however many conversations the list shows (a
+ * count and a receipt lookup for each used to make a 100-chat queue about 200 queries).
+ * `internal`: staff also count the notes customers never see.
+ */
+export async function unreadCounts(userId: string, conversationIds: unknown[], { internal = false } = {}) {
+  const unread = new Map<string, number>();
+  if (!conversationIds.length) return unread;
+  await connectDB();
+  const receipts = await ChatReceipt.find({ userId, conversationId: { $in: conversationIds } })
+    .select("conversationId readSequence")
+    .lean<{ conversationId: unknown; readSequence?: number }[]>();
+  const read = new Map(receipts.map((receipt) => [String(receipt.conversationId), receipt.readSequence ?? 0]));
+  const counts = await ChatMessage.aggregate<{ _id: unknown; unread: number }>([
+    {
+      $match: {
+        senderId: { $ne: new mongoose.Types.ObjectId(userId) },
+        ...(internal ? {} : { internal: false }),
+        // each conversation counts past its own read mark; the (conversation, sequence) index serves every branch
+        $or: conversationIds.map((id) => ({ conversationId: id, sequence: { $gt: read.get(String(id)) ?? 0 } })),
+      },
+    },
+    { $group: { _id: "$conversationId", unread: { $sum: 1 } } },
+  ]);
+  for (const row of counts) unread.set(String(row._id), row.unread);
+  return unread;
+}

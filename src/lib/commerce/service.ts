@@ -158,13 +158,30 @@ export async function checkout(customerId: string, input: unknown) {
     const items = [];
     let subtotal = 0;
     let merchandiseSavingsPaise = 0;
+    // the basket's packs, products and sellers read once each, not once per line (a 10-line basket
+    // used to cost over 30 reads here); only the stock reservation below must run line by line
+    const variants = new Map(
+      (await ProductVariant.find({ _id: { $in: lines.map((line) => line.variantId) } }).session(session)).map((v) => [String(v._id), v]),
+    );
+    const products = new Map(
+      (await Product.find({ _id: { $in: [...new Set([...variants.values()].map((v) => String(v.productId)))] } }).session(session)).map((p) => [
+        String(p._id),
+        p,
+      ]),
+    );
+    const providers = new Map(
+      (
+        await Provider.find({
+          _id: { $in: [...new Set([...products.values()].flatMap((p) => (p.providerId ? [String(p.providerId)] : [])))] },
+          status: "active",
+        })
+          .select("name town billing.ownBills")
+          .session(session)
+      ).map((p) => [String(p._id), p]),
+    );
     for (const line of lines) {
-      const variant = await ProductVariant.findById(line.variantId).session(
-        session,
-      );
-      const product = variant
-        ? await Product.findById(variant.productId).session(session)
-        : null;
+      const variant = variants.get(String(line.variantId));
+      const product = variant ? (products.get(String(variant.productId)) ?? null) : null;
       // name the item and say what to do: a vague "an item is unavailable" left people stuck
       if (!variant || variant.active === false || !isShopperVisible(product))
         throw Error(
@@ -204,9 +221,7 @@ export async function checkout(customerId: string, input: unknown) {
         Math.max(0, variant.mrpPaise - variant.pricePaise) * line.quantity;
       // the line keeps who provided it, named only once an owner approved the provider, and who bills
       // it: the provider itself when it bills in its own name (Providers → Tax and billing), else Agarwal
-      const provider = product.providerId
-        ? await Provider.findOne({ _id: product.providerId, status: "active" }).select("name town billing.ownBills").session(session)
-        : null;
+      const provider = product.providerId ? (providers.get(String(product.providerId)) ?? null) : null;
       items.push({
         variantId: variant._id,
         name: product.name.en,
@@ -287,33 +302,25 @@ export async function checkout(customerId: string, input: unknown) {
       ],
       { session },
     );
-    for (const item of items) {
-      await InventoryReservation.create(
-        [
-          {
-            orderId: order._id,
-            variantId: item.variantId,
-            quantity: item.quantity,
-            ...(data.method === "razorpay"
-              ? { expiresAt: new Date(Date.now() + 15 * 60 * 1000) }
-              : {}),
-          },
-        ],
-        { session },
-      );
-      await InventoryMovement.create(
-        [
-          {
-            orderId: order._id,
-            variantId: item.variantId,
-            actorId: customerId,
-            quantity: item.quantity,
-            kind: "reserve",
-          },
-        ],
-        { session },
-      );
-    }
+    await InventoryReservation.insertMany(
+      items.map((item) => ({
+        orderId: order._id,
+        variantId: item.variantId,
+        quantity: item.quantity,
+        ...(data.method === "razorpay" ? { expiresAt: new Date(Date.now() + 15 * 60 * 1000) } : {}),
+      })),
+      { session },
+    );
+    await InventoryMovement.insertMany(
+      items.map((item) => ({
+        orderId: order._id,
+        variantId: item.variantId,
+        actorId: customerId,
+        quantity: item.quantity,
+        kind: "reserve",
+      })),
+      { session },
+    );
     await OrderTimelineEvent.create(
       [
         {
@@ -473,45 +480,46 @@ export async function addLinesToBasket(
     // the driver may retry this callback; count from zero each time
     added = 0;
     skipped = 0;
+    // everything the lines need is read once up front, not five reads for each line (a 15-item kit
+    // used to cost about 75); the new quantities go in as one write
+    const variantIds = items.map((item) => item.variantId);
+    const variants = new Map(
+      (await ProductVariant.find({ _id: { $in: variantIds } }).session(session)).map((variant) => [String(variant._id), variant]),
+    );
+    // one after another: a transaction's session can't run reads side by side
+    const visible = await Product.find({
+      _id: { $in: [...new Set([...variants.values()].map((variant) => String(variant.productId)))] },
+      ...shopperVisible,
+    })
+      .select("_id")
+      .session(session);
+    const stock = await InventoryItem.find({ variantId: { $in: variantIds } }).session(session);
+    const held = await CartLine.find({ customerId, variantId: { $in: variantIds } }).session(session);
+    const shown = new Set(visible.map((product) => String(product._id)));
+    const inventoryOf = new Map(stock.map((row) => [String(row.variantId), row]));
+    const inBasket = new Map(held.map((line) => [String(line.variantId), line.quantity as number]));
+    const writes = [];
     for (const item of items) {
-      const variant = await ProductVariant.findById(item.variantId).session(
-        session,
-      );
-      const product = variant
-        ? await Product.exists({
-            _id: variant.productId,
-            ...shopperVisible,
-          }).session(session)
-        : null;
-      const inventory = variant
-        ? await InventoryItem.findOne({ variantId: variant._id }).session(
-            session,
-          )
-        : null;
-      const available = Math.max(
-        0,
-        (inventory?.onHand ?? 0) - (inventory?.reserved ?? 0),
-      );
-      if (!variant || variant.active === false || !product || available < 1) {
+      const variant = variants.get(String(item.variantId));
+      const inventory = variant ? inventoryOf.get(String(variant._id)) : undefined;
+      const available = Math.max(0, (inventory?.onHand ?? 0) - (inventory?.reserved ?? 0));
+      if (!variant || variant.active === false || !shown.has(String(variant.productId)) || available < 1) {
         skipped++;
         continue;
       }
-      const current = await CartLine.findOne({
-        customerId,
-        variantId: variant._id,
-      }).session(session);
+      const current = inBasket.get(String(variant._id)) ?? 0;
       const quantity = Math.min(
         variant.maxQuantity,
         available,
-        atLeast ? Math.max(current?.quantity ?? 0, item.quantity) : (current?.quantity ?? 0) + item.quantity,
+        100, // the most a basket line holds
+        atLeast ? Math.max(current, item.quantity) : current + item.quantity,
       );
-      await CartLine.updateOne(
-        { customerId, variantId: variant._id },
-        { $set: { quantity } },
-        { upsert: true, runValidators: true, session },
-      );
+      // a pack listed twice adds up, as when each line was written before the next was read
+      inBasket.set(String(variant._id), quantity);
+      writes.push({ updateOne: { filter: { customerId, variantId: variant._id }, update: { $set: { quantity } }, upsert: true } });
       added++;
     }
+    if (writes.length) await CartLine.bulkWrite(writes, { session });
   });
   if (!added) throw Error("These products are currently unavailable.");
   return { added, skipped };

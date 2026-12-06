@@ -166,9 +166,15 @@ export async function listToBasket(userId: string, input: { listId?: unknown; to
   return addLinesToBasket(userId, list.items, { atLeast });
 }
 
-/** Current product, price and stock for each line; lines whose product was withdrawn drop out. */
-/** Items with product, price and stock; `addedBy` is absent for lines no one person added (a school kit). */
-export async function describeItems(items: { variantId: unknown; quantity: number; addedBy?: unknown }[]) {
+type ListItem = { variantId: unknown; quantity: number; addedBy?: unknown };
+
+/**
+ * Current product, price and stock for the lines of several lists at once: lines whose product was
+ * withdrawn drop out, and `addedBy` is absent for lines no one person added (a school kit). Four
+ * queries however many lists there are (a board, or a kit, at a time used to cost four each).
+ */
+export async function describeGroups(groups: ListItem[][]) {
+  const items = groups.flat();
   const variantIds = items.map((item) => item.variantId);
   const [variants, stock, people] = await Promise.all([
     ProductVariant.find({ _id: { $in: variantIds }, active: { $ne: false } }),
@@ -179,25 +185,35 @@ export async function describeItems(items: { variantId: unknown; quantity: numbe
     _id: { $in: variants.map((variant) => variant.productId) },
     ...shopperVisible,
   });
-  const same = (a: unknown) => (b: { _id?: unknown; variantId?: unknown }) => String(b._id ?? b.variantId) === String(a);
-  return items.flatMap((item) => {
-    const variant = variants.find(same(item.variantId));
-    const product = variant && products.find(same(variant.productId));
-    if (!variant || !product) return [];
-    const inventory = stock.find((row) => String(row.variantId) === String(variant._id));
-    return [
-      {
-        variantId: String(variant._id),
-        slug: product.slug as string,
-        name: product.name as { en: string; mr: string },
-        image: (product.images?.[0] ?? product.image) as string | undefined,
-        label: variant.label as string,
-        quantity: item.quantity,
-        pricePaise: variant.pricePaise as number,
-        maxQuantity: Math.min(variant.maxQuantity, 100),
-        available: Math.max(0, (inventory?.onHand ?? 0) - (inventory?.reserved ?? 0)),
-        addedBy: firstName(people.find(same(item.addedBy))?.name),
-      },
-    ];
-  });
+  const variantBy = new Map(variants.map((variant) => [String(variant._id), variant]));
+  const productBy = new Map(products.map((product) => [String(product._id), product]));
+  const stockBy = new Map(stock.map((row) => [String(row.variantId), row]));
+  const personBy = new Map(people.map((person) => [String(person._id), person]));
+  return groups.map((group) =>
+    group.flatMap((item) => {
+      const variant = variantBy.get(String(item.variantId));
+      const product = variant && productBy.get(String(variant.productId));
+      if (!variant || !product) return [];
+      const inventory = stockBy.get(String(variant._id));
+      return [
+        {
+          variantId: String(variant._id),
+          slug: product.slug as string,
+          name: product.name as { en: string; mr: string },
+          image: (product.images?.[0] ?? product.image) as string | undefined,
+          label: variant.label as string,
+          quantity: item.quantity,
+          pricePaise: variant.pricePaise as number,
+          maxQuantity: Math.min(variant.maxQuantity, 100),
+          available: Math.max(0, (inventory?.onHand ?? 0) - (inventory?.reserved ?? 0)),
+          addedBy: firstName(personBy.get(String(item.addedBy))?.name),
+        },
+      ];
+    }),
+  );
+}
+
+/** One list's lines with product, price and stock. */
+export async function describeItems(items: ListItem[]) {
+  return (await describeGroups([items]))[0];
 }
