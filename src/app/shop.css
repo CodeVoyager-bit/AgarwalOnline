@@ -440,3 +440,6 @@ body:has(.cart-bar) .shelf-rail { max-height: calc(100dvh - var(--rail-top) - va
 .shelves .product-grid { transition: opacity var(--fast); }
 .shelves:has(.catalog-filters[data-pending]) .product-grid { opacity: 0.55; }
 @media (prefers-reduced-motion: reduce) { .shelves .product-grid { transition: none; } }
+
+/* A section's own page (/shop/stationery): its shelves as tiles under the heading, then its popular products */
+.section-page .section-shelves { margin: 4px 0 8px; }

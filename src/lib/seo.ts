@@ -8,7 +8,13 @@ const STORE = "Agarwal Online";
 export const jsonLd = (data: unknown) => JSON.stringify(data).replace(/</g, "\\u003c");
 
 /** A product and its breadcrumb, as Google reads them for rich results. Uploaded photos are site-relative. */
-export function productJsonLd(p: CatalogItem, origin: string, categoryName: string, photos: string[]) {
+export function productJsonLd(
+  p: CatalogItem,
+  origin: string,
+  categoryName: string,
+  photos: string[],
+  section?: { slug: string; name: string },
+) {
   const url = `${origin}/products/${p.slug}`;
   return [
     {
@@ -41,6 +47,7 @@ export function productJsonLd(p: CatalogItem, origin: string, categoryName: stri
       "@type": "BreadcrumbList",
       itemListElement: [
         { name: "All products", item: `${origin}/catalog` },
+        ...(section ? [{ name: section.name, item: `${origin}/shop/${section.slug}` }] : []),
         { name: categoryName, item: `${origin}/catalog?category=${p.categorySlug}` },
         { name: p.name.en, item: url },
       ].map((crumb, i) => ({ "@type": "ListItem", position: i + 1, ...crumb })),
@@ -67,6 +74,7 @@ export function storeJsonLd(
       "Agarwal Stores",
       "Agrawal General Store",
       "Aggarwal General Store",
+      "Aggrawal General Store",
     ],
     url: origin,
     logo: `${origin}/icons/icon-512.png`,
@@ -107,9 +115,15 @@ export function productDescription(p: Pick<CatalogItem, "name" | "description" |
 
 /** An aisle in one line, from its products: the brands it stocks most (up to four) and its price range. */
 export function aisleSummary(products: Pick<CatalogItem, "brand" | "variants">[]) {
-  const counts = new Map<string, number>();
-  for (const p of products) if (p.brand) counts.set(p.brand, (counts.get(p.brand) ?? 0) + 1);
-  const brands = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([brand]) => brand);
+  // one brand however its products spell it ("Camlin" and "camlin" used to be listed twice), shown as first seen
+  const counts = new Map<string, { name: string; n: number }>();
+  for (const p of products) {
+    const name = p.brand?.trim();
+    if (!name) continue;
+    const seen = counts.get(name.toLowerCase());
+    counts.set(name.toLowerCase(), { name: seen?.name ?? name, n: (seen?.n ?? 0) + 1 });
+  }
+  const brands = [...counts.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).map(({ name }) => name);
   const prices = products.flatMap((p) => p.variants.map((v) => v.pricePaise));
   const low = Math.min(...prices);
   const high = Math.max(...prices);
@@ -133,3 +147,85 @@ export const websiteJsonLd = (origin: string) => ({
   alternateName: "agarwalonline.in",
   url: `${origin}/`,
 });
+
+/**
+ * A section page's title (the site adds " | Agarwal Online"): what people type, "Stationery shop in
+ * Nagothane", then as many of its shelves as fit in Google's ~60 characters.
+ */
+export function sectionTitle(name: string, shelves: string[]) {
+  const base = `${name} shop in Nagothane`;
+  let title = base;
+  for (const shelf of shelves) {
+    const next = title === base ? `${base}: ${shelf}` : `${title}, ${shelf}`;
+    if (next.length + " | Agarwal Online".length > 60) break;
+    title = next;
+  }
+  return title;
+}
+
+/** A section page's breadcrumb, for Google's result line: All products › Stationery. */
+export const sectionJsonLd = (origin: string, section: { slug: string; name: string }) => ({
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: [
+    { "@type": "ListItem", position: 1, name: "All products", item: `${origin}/catalog` },
+    { "@type": "ListItem", position: 2, name: section.name, item: `${origin}/shop/${section.slug}` },
+  ],
+});
+
+/** The FAQ's `[label](/href)` links as plain words, or with the full address for a reader that can't click. */
+const plainLinks = (text: string, origin?: string) =>
+  text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label: string, href: string) => (origin ? `${label} (${origin}${href})` : label));
+
+/** The home page's questions, in the words the page shows, for Google and AI answers to quote. */
+export const faqJsonLd = (faq: { q: string; a: string }[]) => ({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: plainLinks(a) } })),
+});
+
+/**
+ * /llms.txt (llmstxt.org): the shop in plain words for AI assistants (ChatGPT, Perplexity, Gemini, Claude),
+ * so "stationery shop in Nagothane" or "Agrawal store Nagothane" is answered from the shop's own facts.
+ * Built from the saved details, live sections and the home FAQ, never written by hand, so it can't promise
+ * what the shop has changed or switched off.
+ */
+export function llmsText(
+  origin: string,
+  shop: Pick<TaxProfile, "legalName" | "address" | "phone" | "email">,
+  areas: string[],
+  sections: { slug: string; name: string; shelves: string[]; count: number }[],
+  faq: { q: string; a: string }[],
+) {
+  const sells = listed(sections.map((section) => section.name.toLowerCase()));
+  return [
+    `# ${STORE}`,
+    "",
+    `> ${STORE} (${new URL(origin).host}) is the website of Agarwal General Store (also spelled Agrawal, Aggarwal or Aggrawal), a shop in Bazar Peth, Nagothane, Raigad district, Maharashtra, India.${sells ? ` People order ${sells} online for same-day home delivery from the shop.` : ""}`,
+    "",
+    `- Shop: ${shop.legalName}, ${shop.address}`,
+    ...(shop.phone ? [`- Phone: +91 ${shop.phone}`] : []),
+    ...(shop.email ? [`- Email: ${shop.email}`] : []),
+    ...(areas.length ? [`- Delivers to: ${areas.join(", ")}`] : []),
+    ...(sections.length
+      ? [
+          "",
+          "## Sections",
+          "",
+          ...sections.map(
+            (s) => `- [${s.name}](${origin}/shop/${s.slug}): ${s.count} ${s.count === 1 ? "product" : "products"}; ${s.shelves.join(", ")}`,
+          ),
+        ]
+      : []),
+    "",
+    "## Questions people ask",
+    ...faq.flatMap(({ q, a }) => ["", `### ${q}`, "", plainLinks(a, origin)]),
+    "",
+    "## More",
+    "",
+    `- [All products](${origin}/catalog): search, prices and stock`,
+    `- [Check delivery area](${origin}/serviceability): by PIN code`,
+    `- [Sitemap](${origin}/sitemap.xml): every product page`,
+    "",
+  ].join("\n");
+}

@@ -9,6 +9,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { AisleIcon } from "@/components/aisle-icon";
+import { AisleTile } from "@/components/aisle-tile";
 import { deliveryRules } from "@/lib/commerce/service";
 import { categoryImages, productImages } from "@/lib/catalog/images";
 import { catalog, catalogCategories, catalogSections, shelfPhotos } from "@/lib/catalog/queries";
@@ -27,7 +28,7 @@ import { advertisable, liveOffers, offerSaving, runningAt } from "@/lib/promotio
 import { deliveryPromise } from "@/lib/commerce/delivery";
 import { formatPrice, minutesUntilCutoff } from "@/lib/display";
 import { taxProfile } from "@/lib/tax/profile";
-import { jsonLd, storeJsonLd, websiteJsonLd } from "@/lib/seo";
+import { faqJsonLd, jsonLd, storeJsonLd, websiteJsonLd } from "@/lib/seo";
 import { getEnv } from "@/lib/env";
 import { paymentsEnabled } from "@/lib/payments/provider";
 import { doorUpi, fill, frontWords, shopSettings } from "@/lib/settings/shop";
@@ -115,48 +116,6 @@ const copy = {
     step3Note: (online: boolean) => (online ? "आल्यावर रोख द्या, किंवा ऑनलाइन." : "आल्यावर रोख द्या."),
   },
 } as const;
-
-/** Uniform aisle tile: square art above, bilingual label below. */
-function AisleTile({
-  category,
-  locale,
-  eager = false,
-  fallback,
-  within,
-}: {
-  category: { slug: string; en: string; mr: string };
-  locale: "en" | "mr";
-  eager?: boolean;
-  /** An aisle without a chosen photo shows its most popular product's. */
-  fallback?: string;
-  /** The section the tile sits under: the shelf opens with that section's rail. */
-  within?: string;
-}) {
-  const photo = categoryImages[category.slug] ?? fallback;
-  return (
-    <Link
-      href={`/catalog?${new URLSearchParams({ category: category.slug, ...(within ? { in: within } : {}) })}`}
-      className={`aisle-tile ${photo ? "photo" : "quiet"}`}
-    >
-      <span className="aisle-art">
-        {photo ? (
-          <Image
-            src={photo}
-            alt=""
-            fill
-            sizes="(max-width: 760px) 25vw, (max-width: 1100px) 25vw, 200px"
-            loading={eager ? "eager" : "lazy"}
-          />
-        ) : (
-          <AisleIcon slug={category.slug} />
-        )}
-      </span>
-      <span className="aisle-label">
-        <strong>{category[locale]}</strong>
-      </span>
-    </Link>
-  );
-}
 
 function Section({
   id,
@@ -274,7 +233,7 @@ export default async function Home() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd([websiteJsonLd(getEnv().APP_ORIGIN), storeJsonLd(shop, areaDocs, getEnv().APP_ORIGIN)]) }}
+        dangerouslySetInnerHTML={{ __html: jsonLd([websiteJsonLd(getEnv().APP_ORIGIN), storeJsonLd(shop, areaDocs, getEnv().APP_ORIGIN), faqJsonLd(faq)]) }}
       />
       <section className="opener" aria-labelledby="welcome-title">
         <span className="hero-badge">{frontWords(front, "heroBadge", locale)}</span>

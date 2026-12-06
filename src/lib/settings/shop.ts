@@ -298,7 +298,7 @@ export const SECTIONS = {
       heroHighlight: { kind: "both", label: "Headline, the highlighted part", max: 60, own: { en: "today?", mr: "हवे आहे?" } },
       heroLead: { kind: "both", label: "Line under the headline (shown on computers, not phones)", max: 240, long: true, own: { en: "Stationery, school supplies, toys and games at fair prices, carried to your door by the same people who serve you in store.", mr: "लेखन साहित्य, शालेय वस्तू, खेळणी आणि खेळ योग्य किमतीत, दुकानातील तीच माणसे तुमच्या दारापर्यंत पोहोचवतात." } },
       storyTitle: { kind: "both", label: "“How delivery works” heading", max: 80, own: { en: "A counter you already know.", mr: "तुमच्या ओळखीचाच काउंटर." } },
-      storyBody: { kind: "both", label: "“How delivery works” text", max: 500, long: true, own: { en: "Agarwal Online is the website of Agarwal General Stores (Agarwal Stores) in Bazar Peth, Nagothane, also written Agrawal or Aggarwal, serving the town from one counter for years. The same shelves and the same prices, with delivery added. Order online and pay in cash at the door.", mr: "अग्रवाल ऑनलाइन ही नागोठण्याच्या बाजारपेठेतील अग्रवाल जनरल स्टोअरची (Agarwal General Stores, Agarwal Stores, Agrawal, Aggarwal) वेबसाइट आहे, वर्षानुवर्षे एकाच काउंटरवरून सेवा देणारी. त्याच वस्तू आणि त्याच किमती, फक्त वितरणाची सोय जोडली आहे. इंग्रजी किंवा मराठीत ऑर्डर करा आणि दारात रोख द्या." } },
+      storyBody: { kind: "both", label: "“How delivery works” text", max: 500, long: true, own: { en: "Agarwal Online is the website of Agarwal General Stores (Agarwal Stores) in Bazar Peth, Nagothane, also written Agrawal, Aggarwal or Aggrawal, serving the town from one counter for years. The same shelves and the same prices, with delivery added. Order online and pay in cash at the door.", mr: "अग्रवाल ऑनलाइन ही नागोठण्याच्या बाजारपेठेतील अग्रवाल जनरल स्टोअरची (Agarwal General Stores, Agarwal Stores, Agrawal, Aggarwal) वेबसाइट आहे, वर्षानुवर्षे एकाच काउंटरवरून सेवा देणारी. त्याच वस्तू आणि त्याच किमती, फक्त वितरणाची सोय जोडली आहे. इंग्रजी किंवा मराठीत ऑर्डर करा आणि दारात रोख द्या." } },
       footerTagline: {
         kind: "both",
         label: "Line under the name in the footer",
@@ -320,8 +320,9 @@ export const SECTIONS = {
         kind: "text",
         label: "Title in Google and link previews",
         group: "Google and link previews",
+        hint: "Start with the shop's name and the town (\"Agarwal General Store Nagothane\"): that is what people type. Google shows about 60 characters.",
         // the signboard's name and the town first: that is what people type, and what Maps calls the shop
-        default: "Agarwal General Store Nagothane: Stationery & Toys Online",
+        default: "Agarwal General Store Nagothane: Stationery, Gifts & Toys",
         min: 10,
         max: 70,
       },
@@ -331,7 +332,7 @@ export const SECTIONS = {
         // the words people type: order online, home delivery, cash on delivery; Google shows about 160 characters
         hint: "Google shows about the first 160 characters.",
         default:
-          "Agarwal General Store (also Agrawal), Bazar Peth, Nagothane: order stationery, school supplies, toys and games online. Same-day home delivery, cash on delivery.",
+          "Agarwal General Store (Agrawal, Aggarwal), Bazar Peth, Nagothane: stationery, school supplies, gifts, toys, snacks and pooja items. Same-day home delivery.",
         min: 50,
         max: 300,
         long: true,

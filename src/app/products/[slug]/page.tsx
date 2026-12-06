@@ -5,7 +5,7 @@ import { productImages } from "@/lib/catalog/images";
 import { currentUser } from "@/lib/auth/session";
 import { ActionForm } from "@/components/action-form";
 import { PolicyNotice } from "@/components/policy-notice";
-import { catalogCategories, productBySlug } from "@/lib/catalog/queries";
+import { catalogCategories, catalogSections, productBySlug } from "@/lib/catalog/queries";
 import { WishlistButton } from "@/components/wishlist-button";
 import { ProductShare } from "@/components/product-share";
 import { currentLocale } from "@/lib/i18n";
@@ -53,7 +53,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   if (!p) notFound();
   const mr = locale === "mr";
   const image = p.image ?? productImages[p.slug];
-  const [reviews, related, rules, saved, categories, myLists, variantIds, seller, waiting] = await Promise.all([
+  const [reviews, related, rules, saved, categories, myLists, variantIds, seller, waiting, sections] = await Promise.all([
     ProductReview.find({ productId: p.id, status: "published" })
       .sort({ createdAt: -1 })
       .limit(20),
@@ -70,6 +70,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     p.provider ? taxProfile() : null,
     // sold-out packs they've asked to hear about
     waitingFor(user?.id, p.variants.filter((v) => v.available <= 0).map((v) => v.id)),
+    catalogSections(),
   ]);
   const [myBaskets, myBoards] = myLists ?? [null, null];
   const listChoices = myBaskets ? [...myBaskets.owned, ...myBaskets.shared] : [];
@@ -83,6 +84,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     : [];
   const categoryName =
     categories.find((category) => category.slug === p.categorySlug)?.[locale] ?? p.categorySlug;
+  // the section its shelf sits in: its own page is the breadcrumb's middle step. A shelf in several goes
+  // with the first in the shop's order, which puts Pens, Long books and Diaries under Stationery, not Office
+  const section = sections.find((item) => item.slug && item.shelves.some((shelf) => shelf.slug === p.categorySlug));
   // the other shelves it also shows on, by name
   const alsoOn = categories.filter((category) => p.alsoOn.includes(category.slug));
   // the shop is the only seller; saying so is a row of noise
@@ -106,6 +110,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     getEnv().APP_ORIGIN,
     categories.find((category) => category.slug === p.categorySlug)?.en ?? p.categorySlug,
     photos,
+    section ? { slug: section.slug, name: section.en } : undefined,
   );
   return (
     <section className="page-container">
@@ -116,6 +121,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <nav className="breadcrumb" aria-label="Breadcrumb">
         <Link href="/catalog">{mr ? "सर्व उत्पादने" : "All products"}</Link>
         <ChevronRight size={14} aria-hidden="true" />
+        {section && (
+          <>
+            <Link href={`/shop/${section.slug}`}>{section[locale]}</Link>
+            <ChevronRight size={14} aria-hidden="true" />
+          </>
+        )}
         <Link href={`/catalog?category=${p.categorySlug}`}>
           {categoryName}
         </Link>
