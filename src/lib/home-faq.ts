@@ -101,7 +101,7 @@ export function homeFaq(locale: Locale, f: FaqFacts): { q: string; a: string }[]
     },
     {
       q: "Is this Agarwal General Store?",
-      a: "Yes. Agarwal Online is the website of Agarwal General Stores in Bazar Peth, Nagothane: the same shop, with delivery added.",
+      a: "Yes. Agarwal Online is the website of Agarwal General Stores (also spelled Agrawal, Aggarwal or Aggrawal) in Bazar Peth, Nagothane: the same shop, with delivery added.",
     },
   ];
 }

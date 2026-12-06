@@ -96,6 +96,8 @@ test.beforeAll(async () => {
   const chat = await ChatConversation.create({ customerId: customer!._id, title: "Where is my order?" });
   const product = (await Product.findOne({ status: "published", showToCustomers: { $ne: false } }))!;
   samples["/products/[slug]"] = `/products/${product.slug}`;
+  // the seed's "Stationery" section (slug "desk")
+  samples["/shop/[section]"] = "/shop/desk";
   samples["/admin/products/[id]"] = `/admin/products/${product._id}`;
   samples["/account/orders/[id]"] = `/account/orders/${order!._id}`;
   samples["/admin/orders/[id]"] = `/admin/orders/${order!._id}`;

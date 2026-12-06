@@ -8,7 +8,13 @@ const STORE = "Agarwal Online";
 export const jsonLd = (data: unknown) => JSON.stringify(data).replace(/</g, "\\u003c");
 
 /** A product and its breadcrumb, as Google reads them for rich results. Uploaded photos are site-relative. */
-export function productJsonLd(p: CatalogItem, origin: string, categoryName: string, photos: string[]) {
+export function productJsonLd(
+  p: CatalogItem,
+  origin: string,
+  categoryName: string,
+  photos: string[],
+  section?: { slug: string; name: string },
+) {
   const url = `${origin}/products/${p.slug}`;
   return [
     {
@@ -41,6 +47,7 @@ export function productJsonLd(p: CatalogItem, origin: string, categoryName: stri
       "@type": "BreadcrumbList",
       itemListElement: [
         { name: "All products", item: `${origin}/catalog` },
+        ...(section ? [{ name: section.name, item: `${origin}/shop/${section.slug}` }] : []),
         { name: categoryName, item: `${origin}/catalog?category=${p.categorySlug}` },
         { name: p.name.en, item: url },
       ].map((crumb, i) => ({ "@type": "ListItem", position: i + 1, ...crumb })),
@@ -67,6 +74,7 @@ export function storeJsonLd(
       "Agarwal Stores",
       "Agrawal General Store",
       "Aggarwal General Store",
+      "Aggrawal General Store",
     ],
     url: origin,
     logo: `${origin}/icons/icon-512.png`,
@@ -107,9 +115,15 @@ export function productDescription(p: Pick<CatalogItem, "name" | "description" |
 
 /** An aisle in one line, from its products: the brands it stocks most (up to four) and its price range. */
 export function aisleSummary(products: Pick<CatalogItem, "brand" | "variants">[]) {
-  const counts = new Map<string, number>();
-  for (const p of products) if (p.brand) counts.set(p.brand, (counts.get(p.brand) ?? 0) + 1);
-  const brands = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([brand]) => brand);
+  // one brand however its products spell it ("Camlin" and "camlin" used to be listed twice), shown as first seen
+  const counts = new Map<string, { name: string; n: number }>();
+  for (const p of products) {
+    const name = p.brand?.trim();
+    if (!name) continue;
+    const seen = counts.get(name.toLowerCase());
+    counts.set(name.toLowerCase(), { name: seen?.name ?? name, n: (seen?.n ?? 0) + 1 });
+  }
+  const brands = [...counts.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).map(({ name }) => name);
   const prices = products.flatMap((p) => p.variants.map((v) => v.pricePaise));
   const low = Math.min(...prices);
   const high = Math.max(...prices);
@@ -132,4 +146,29 @@ export const websiteJsonLd = (origin: string) => ({
   name: STORE,
   alternateName: "agarwalonline.in",
   url: `${origin}/`,
+});
+
+/**
+ * A section page's title (the site adds " | Agarwal Online"): what people type, "Stationery shop in
+ * Nagothane", then as many of its shelves as fit in Google's ~60 characters.
+ */
+export function sectionTitle(name: string, shelves: string[]) {
+  const base = `${name} shop in Nagothane`;
+  let title = base;
+  for (const shelf of shelves) {
+    const next = title === base ? `${base}: ${shelf}` : `${title}, ${shelf}`;
+    if (next.length + " | Agarwal Online".length > 60) break;
+    title = next;
+  }
+  return title;
+}
+
+/** A section page's breadcrumb, for Google's result line: All products › Stationery. */
+export const sectionJsonLd = (origin: string, section: { slug: string; name: string }) => ({
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: [
+    { "@type": "ListItem", position: 1, name: "All products", item: `${origin}/catalog` },
+    { "@type": "ListItem", position: 2, name: section.name, item: `${origin}/shop/${section.slug}` },
+  ],
 });

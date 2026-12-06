@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogItem } from "../src/lib/catalog/queries";
-import { aisleDescription, aisleSummary, clip, jsonLd, productDescription, productJsonLd, storeJsonLd, websiteJsonLd } from "../src/lib/seo";
+import { aisleDescription, aisleSummary, clip, jsonLd, productDescription, productJsonLd, sectionJsonLd, sectionTitle, storeJsonLd, websiteJsonLd } from "../src/lib/seo";
 
 const origin = "https://agarwalonline.in";
 const pen = {
@@ -89,5 +89,35 @@ describe("Search snippets", () => {
     const long = aisleDescription("Very Long Aisle Name ".repeat(8), many);
     expect(long.length).toBeLessThanOrEqual(160);
     expect(long.endsWith("Same-day home delivery in Nagothane.")).toBe(true);
+  });
+});
+
+describe("Sections and spellings", () => {
+  it("counts one brand however its products spell it", () => {
+    const item = (brand: string) => ({ brand, variants: [{ ...pen.variants[0] }] });
+    expect(aisleSummary([item("Camlin"), item("camlin"), item("DOMS")]).brands).toEqual(["Camlin", "DOMS"]);
+  });
+
+  it("titles a section page the way people search, within Google's 60 characters", () => {
+    const title = sectionTitle("Stationery", ["Pens", "Pencils", "Colours & Markers", "Long Books & Registers"]);
+    expect(title.startsWith("Stationery shop in Nagothane: Pens")).toBe(true);
+    expect((title + " | Agarwal Online").length).toBeLessThanOrEqual(60);
+    expect(sectionTitle("Gifts and party", [])).toBe("Gifts and party shop in Nagothane");
+  });
+
+  it("puts a product's section between All products and its shelf, and the section page's own trail", () => {
+    const [, crumbs] = productJsonLd(pen, origin, "Writing", [], { slug: "stationery", name: "Stationery" });
+    expect(crumbs.itemListElement.map((crumb) => crumb.item)).toEqual([
+      `${origin}/catalog`,
+      `${origin}/shop/stationery`,
+      `${origin}/catalog?category=writing`,
+      `${origin}/products/ball-pen`,
+    ]);
+    expect(sectionJsonLd(origin, { slug: "stationery", name: "Stationery" }).itemListElement[1].item).toBe(`${origin}/shop/stationery`);
+  });
+
+  it("lists the ways people misspell the shop's name", () => {
+    const names = storeJsonLd({ legalName: "Agarwal Online", address: "Bazar Peth" }, [], origin).alternateName;
+    expect(names).toEqual(expect.arrayContaining(["Agrawal General Store", "Aggarwal General Store", "Aggrawal General Store"]));
   });
 });
