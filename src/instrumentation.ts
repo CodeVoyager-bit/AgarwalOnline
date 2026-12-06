@@ -8,6 +8,8 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   // a production build starts the server to prerender; it has no business with the database
   if (process.env.NEXT_PHASE === "phase-production-build") return;
+  // one line per server copy start: how late in its life the first page arrived is how cold it was
+  void import("./lib/perf").then(({ perf }) => perf.instanceStart());
   const { connectDB } = await import("./lib/db/connect");
   void connectDB().catch(() => {});
 }

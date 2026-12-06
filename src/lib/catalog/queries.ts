@@ -86,6 +86,20 @@ import { aisleRank, browseCatalog, shelvesOf, type BrowseFields } from "./browse
 /** Far more than the shop lists today. */
 const SHELF_LIMIT = 2000;
 
+/** A whole number of seconds from the environment, kept between 0 and `max`; `fallback` when unset or not a number. */
+function seconds(name: string, fallback: number, max: number) {
+  const given = process.env[name];
+  const value = given === undefined || given.trim() === "" ? NaN : Number(given);
+  return Number.isFinite(value) && value >= 0 ? Math.min(Math.floor(value), max) : fallback;
+}
+/**
+ * How long a copy of the stock counts is fresh (STOCK_FRESH_SECONDS, 5) and how old one may be while a new
+ * read goes on behind the page (STOCK_STALE_SECONDS, 30; 0 makes every page wait for a fresh read after the
+ * fresh time). Checkout never uses this copy: it reserves stock itself, in the order's transaction.
+ */
+export const STOCK_FRESH_SECONDS = seconds("STOCK_FRESH_SECONDS", 5, 60);
+export const STOCK_STALE_SECONDS = Math.max(STOCK_FRESH_SECONDS, seconds("STOCK_STALE_SECONDS", 30, 300));
+
 type Doc = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Shelf = {
   /** Visible to the audience, bestsellers first, then oldest first: the "featured" order. */
@@ -158,7 +172,7 @@ const shelfFor = cache(async (audience: "customers" | "schools"): Promise<Shelf>
   await connectDB();
   const [catalogue, inventory] = await Promise.all([
     catalogueFor(audience),
-    shared("stock", () => InventoryItem.find({}).select("variantId onHand reserved").lean<Doc[]>(), 5, 30),
+    shared("stock", () => InventoryItem.find({}).select("variantId onHand reserved").lean<Doc[]>(), STOCK_FRESH_SECONDS, STOCK_STALE_SECONDS),
   ]);
   return {
     ...catalogue,
