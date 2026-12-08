@@ -4,6 +4,8 @@ export const HOME_PATHS = new Set(["/", "/admin", "/super-admin", "/delivery", "
 /** Pages whose natural parent isn't simply the path one level up. */
 const PARENTS: [RegExp, string][] = [
   [/^\/products\/[^/]+$/, "/catalog"],
+  // a section's own page (from search results); there is no /shop list
+  [/^\/shop\/[^/]+$/, "/catalog"],
   [/^\/checkout$/, "/cart"],
   [/^\/account\/lists\/[^/]+$/, "/account/wishlist"],
   // order pages have no /orders list of their own on the staff side
