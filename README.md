@@ -385,6 +385,7 @@ The Android app is a Trusted Web Activity: a small APK, built by Google's [Bubbl
 - `android/twa-manifest.json` describes the app (package `in.agarwalonline.app`, colours, icons from the live site); the rest of `android/` is generated from it.
 - `public/.well-known/assetlinks.json` holds the signing key's SHA-256 fingerprint. While it matches, the app opens without a browser address bar.
 - The built APK is served from `public/downloads/agarwal-online.apk`.
+- The app (and the installed web app) opens `/app-start.html` first: a logo and grey shapes that the service worker keeps on the phone, so the app never opens on an empty (in dark mode black) screen while the first page downloads. It then opens the home page, or the page in `?to=` for the long-press shortcuts.
 
 **The signing key is not in the repo.** It lives at `~/.android-keys/agarwal-online.keystore`, with its password in `~/.android-keys/agarwal-online-passwords.txt`. Back both up somewhere safe (a password manager). Android only installs an update signed with the same key, so without it everyone would have to uninstall the app and install a new one.
 

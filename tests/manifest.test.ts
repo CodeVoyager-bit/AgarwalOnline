@@ -12,7 +12,10 @@ describe("Install as an app", () => {
   const app = manifest();
 
   it("gives Chrome what it needs to offer Install", () => {
-    expect(app).toMatchObject({ name: "Agarwal Online", short_name: "Agarwal", start_url: "/", display: "standalone" });
+    expect(app).toMatchObject({ name: "Agarwal Online", short_name: "Agarwal", start_url: "/app-start.html", display: "standalone" });
+    // the starting screen the phone keeps; the Android app (android/twa-manifest.json) opens it too
+    expect(existsSync("public/app-start.html")).toBe(true);
+    expect(JSON.parse(readFileSync("android/twa-manifest.json", "utf8")).startUrl).toBe("/app-start.html");
     const sizes = app.icons!.filter((icon) => icon.purpose === "any").map((icon) => icon.sizes);
     expect(sizes).toEqual(expect.arrayContaining(["192x192", "512x512"]));
     expect(app.icons!.some((icon) => icon.purpose === "maskable" && icon.sizes === "512x512")).toBe(true);
@@ -33,8 +36,10 @@ describe("Install as an app", () => {
     for (const path of ["/login", "/signup", "/staff/login", "/api/auth/callback/google", "/auth/verify"])
       expect(untouched.test(path), path).toBe(true);
     for (const path of ["/", "/catalog", "/cart", "/account/orders", "/loginx"]) expect(untouched.test(path), path).toBe(false);
-    // the only thing it ever stores is the offline notice
-    expect(worker.match(/cache\.add\w*\(/g)).toEqual(["cache.add("]);
-    expect(worker).not.toMatch(/cache\.put|navigationPreload\.enable/);
+    // the only things it ever stores are the offline notice and the starting screen (no shop data)
+    expect(worker).toMatch(/const START = "\/app-start\.html";/);
+    expect(worker.match(/cache\.add\w*\(/g)).toEqual(["cache.addAll("]);
+    expect(worker.match(/cache\.put\([^,]+/g)).toEqual(["cache.put(START"]);
+    expect(worker).not.toMatch(/navigationPreload\.enable/);
   });
 });

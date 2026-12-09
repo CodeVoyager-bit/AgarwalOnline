@@ -12,7 +12,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Agarwal",
     description:
       "Stationery, school supplies, toys and games from Agarwal Online, delivered same day in Nagothane.",
-    start_url: "/",
+    // the logo and grey shapes the phone keeps (public/app-start.html), then the home page
+    start_url: "/app-start.html",
     scope: "/",
     display: "standalone",
     background_color: "#ffffff",
@@ -28,9 +29,9 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     // a long press on the app icon
     shortcuts: [
-      { name: "Shop all", url: "/catalog" },
-      { name: "Basket", url: "/cart" },
-      { name: "My orders", url: "/account/orders" },
+      { name: "Shop all", url: "/app-start.html?to=/catalog" },
+      { name: "Basket", url: "/app-start.html?to=/cart" },
+      { name: "My orders", url: "/app-start.html?to=/account/orders" },
     ],
   };
 }
