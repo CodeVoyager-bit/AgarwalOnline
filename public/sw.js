@@ -8,9 +8,12 @@
  * It also shows push notifications (src/lib/push), and opens the right page when one is tapped.
  */
 // a new name whenever offline.html changes: phones keep the copy saved at install until this does
-const CACHE = "ags-offline-v3";
+const CACHE = "ags-offline-v4";
 const OFFLINE = "/offline.html";
 const START = "/app-start.html";
+// the home and category screen (shell.html): saved like the starting screen; it keeps its own copy of the catalogue
+const SHELL = "/shell.html";
+const SAVED = [START, SHELL];
 // sign-in and its callbacks never pass through here at all
 const UNTOUCHED = /^\/(api|auth|login|signup|staff\/login)(\/|$)/;
 
@@ -18,7 +21,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll([OFFLINE, START].map((url) => new Request(url, { cache: "reload" }))))
+      .then((cache) => cache.addAll([OFFLINE, ...SAVED].map((url) => new Request(url, { cache: "reload" }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -39,16 +42,16 @@ self.addEventListener("fetch", (event) => {
   // only opening a page; forms, data requests, photos and scripts go straight to the network
   if (request.mode !== "navigate" || request.method !== "GET") return;
   const { pathname } = new URL(request.url);
-  if (pathname === START) {
+  if (SAVED.includes(pathname)) {
     // the saved copy at once, and a fresh one saved for next time
     const fresh = caches.open(CACHE).then(async (cache) => {
-      const response = await fetch(START, { cache: "no-cache" });
-      if (response.ok) await cache.put(START, response.clone());
+      const response = await fetch(pathname, { cache: "no-cache" });
+      if (response.ok) await cache.put(pathname, response.clone());
       return response;
     });
     event.waitUntil(fresh.catch(() => {}));
     event.respondWith(
-      caches.match(START).then((saved) => saved ?? fresh.catch(async () => (await caches.match(OFFLINE)) ?? Response.error())),
+      caches.match(pathname).then((saved) => saved ?? fresh.catch(async () => (await caches.match(OFFLINE)) ?? Response.error())),
     );
     return;
   }

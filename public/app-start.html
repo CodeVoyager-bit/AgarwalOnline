@@ -58,14 +58,14 @@
     </main>
     <script>
       // only a page of this shop: anything else (another site, "//evil.example") opens the home page
-      var to = new URLSearchParams(location.search).get("to") || "/";
+      var to = new URLSearchParams(location.search).get("to") || "/shell.html";
       var next;
       try {
         next = new URL(to, location.origin);
       } catch (e) {
         next = null;
       }
-      if (!next || next.origin !== location.origin || next.pathname === location.pathname) next = new URL("/", location.origin);
+      if (!next || next.origin !== location.origin || next.pathname === location.pathname) next = new URL("/shell.html", location.origin);
       // after this screen has been drawn: Chrome then keeps it showing until the shop's page is ready
       requestAnimationFrame(function () {
         setTimeout(function () {
