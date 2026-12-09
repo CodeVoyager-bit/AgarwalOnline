@@ -7,7 +7,7 @@
 import { browseCatalog, filtersFrom, type Aisle, type BrowseFields, type BrowseFilters } from "../lib/catalog/browse";
 
 type Variant = { id: string; label: string; pricePaise: number; mrpPaise: number; available: number; maxQuantity: number };
-type Item = Omit<BrowseFields, "variants"> & { image?: string; variants: Variant[] };
+type Item = Omit<BrowseFields, "variants"> & { image?: string; reviewCount?: number; variants: Variant[] };
 type Catalogue = { at: number; items: Item[]; aisles: Aisle[]; synonyms: string[][] };
 
 const KEY = "ags-shell-v1";
@@ -17,7 +17,10 @@ const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCode
 const rupees = (paise: number) => "₹" + (paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
 let data: Catalogue | null = null;
-let filters: BrowseFilters = filtersFrom(new URLSearchParams(location.hash.slice(1)));
+const params = () => new URLSearchParams(location.hash.slice(1));
+let filters: BrowseFilters = filtersFrom(params());
+/** The slug of the product screen that is open (#p=slug), or "". */
+let open = params().get("p") ?? "";
 let shown: number = history.state?.shown ?? STEP;
 let qty: Record<string, number> = {};
 let touched = false; // a tap before the first basket read arrives wins over it
@@ -48,31 +51,48 @@ function photo(src: string, w: number) {
   return src;
 }
 
+/** Add, the stepper, "Out of stock" or nothing, for one pack. */
+function control(v: Variant) {
+  if (v.available <= 0) return '<div class="out">Out of stock</div>';
+  const max = Math.min(v.maxQuantity || 99, v.available);
+  const n = qty[v.id] || 0;
+  return n
+    ? `<div class="step"><button data-v="${v.id}" data-d="-1" aria-label="Remove one">−</button><span>${n}</span><button data-v="${v.id}" data-d="1" data-max="${max}" aria-label="Add one more">+</button></div>`
+    : `<button data-v="${v.id}" data-d="1" data-max="${max}">Add</button>`;
+}
+
 function card(item: Item) {
   const live = item.variants.filter((v) => v.available > 0);
   const best = (live.length ? live : item.variants).reduce((a, b) => (b.pricePaise < a.pricePaise ? b : a));
   const from = item.variants.length > 1 ? "from " : "";
   const price = `<span class="price">${from}${rupees(best.pricePaise)}${best.mrpPaise > best.pricePaise ? `<s>${rupees(best.mrpPaise)}</s>` : ""}</span>`;
   const img = item.image ? `<img src="${esc(photo(item.image, 320))}" alt="" loading="lazy" decoding="async" width="320" height="320" />` : "";
-  let buy = "";
-  if (live.length && item.variants.length === 1) {
-    const v = live[0];
-    const max = Math.min(v.maxQuantity || 99, v.available);
-    const n = qty[v.id] || 0;
-    buy = n
-      ? `<div class="step"><button data-v="${v.id}" data-d="-1" aria-label="Remove one">−</button><span>${n}</span><button data-v="${v.id}" data-d="1" data-max="${max}" aria-label="Add one more">+</button></div>`
-      : `<button data-v="${v.id}" data-d="1" data-max="${max}">Add</button>`;
-  } else if (live.length) buy = `<a href="/products/${esc(item.slug)}">Choose</a>`;
-  return `<div class="card"><a href="/products/${esc(item.slug)}" style="color:inherit;text-decoration:none;display:block"><div class="art">${img}</div><div class="body"><h2 class="name">${esc(item.name.en)}</h2>${price}${live.length ? "" : '<div class="out">Out of stock</div>'}</div></a><div class="body buy">${buy}</div></div>`;
+  const buy = live.length && item.variants.length === 1 ? control(live[0]) : live.length ? `<a href="/products/${esc(item.slug)}" data-open="${esc(item.slug)}">Choose</a>` : "";
+  return `<div class="card"><a href="/products/${esc(item.slug)}" data-open="${esc(item.slug)}" style="color:inherit;text-decoration:none;display:block"><div class="art">${img}</div><div class="body"><h2 class="name">${esc(item.name.en)}</h2>${price}${live.length ? "" : '<div class="out">Out of stock</div>'}</div></a><div class="body buy">${buy}</div></div>`;
 }
 
-function saveView() {
+function product(item: Item) {
+  const stars = item.rating ? `★ ${item.rating.toFixed(1)}${item.reviewCount ? ` (${item.reviewCount})` : ""} · ` : "";
+  const img = item.image ? `<img src="${esc(photo(item.image, 720))}" alt="${esc(item.name.en)}" width="720" height="720" />` : "";
+  const packs = item.variants
+    .map((v) => `<div class="pack"><div><strong>${esc(v.label)}</strong><div class="price">${rupees(v.pricePaise)}${v.mrpPaise > v.pricePaise ? `<s>${rupees(v.mrpPaise)}</s>` : ""}</div></div><div class="buy">${control(v)}</div></div>`)
+    .join("");
+  return `<button class="back" id="back">← Back</button><div class="hero">${img}</div><h1>${esc(item.name.en)}</h1><p class="meta">${stars}${esc(item.brand ?? "")}</p>${packs}<a class="more" href="/products/${esc(item.slug)}">Details, photos and reviews →</a>`;
+}
+
+/** The address for the current view, with the product screen's slug when one is open. */
+function hashFor(slug: string) {
   const p = new URLSearchParams();
   if (filters.category) p.set("category", filters.category);
   if (filters.q) p.set("q", filters.q);
   if (filters.sort !== "featured") p.set("sort", filters.sort);
+  if (slug) p.set("p", slug);
+  return p.size ? `#${p}` : location.pathname;
+}
+
+function saveView() {
   // replace, not push: Back from here goes to the page before the shop screen
-  history.replaceState({ shown }, "", p.size ? `#${p}` : location.pathname);
+  history.replaceState({ ...history.state, shown }, "", hashFor(open));
 }
 
 function summary() {
@@ -93,6 +113,14 @@ function summary() {
 
 function draw() {
   if (!data) return;
+  const item = open ? data.items.find((i) => i.slug === open) : undefined;
+  $("list").hidden = Boolean(item);
+  $("prod").hidden = !item;
+  summary();
+  if (item) {
+    $("prod").innerHTML = product(item);
+    return;
+  }
   const chips = [{ slug: "", en: "All" }, ...data.aisles]
     .map((a) => `<button aria-pressed="${filters.category === a.slug}" data-shelf="${esc(a.slug)}">${esc(a.en)}</button>`)
     .join("");
@@ -104,7 +132,6 @@ function draw() {
   $<HTMLSelectElement>("sort").value = filters.sort;
   $<HTMLInputElement>("q").value !== filters.q && ($<HTMLInputElement>("q").value = filters.q);
   $("total").textContent = `${list.length} ${list.length === 1 ? "product" : "products"}`;
-  summary();
 }
 
 const note = (text: string) => ($("note").textContent = text);
@@ -175,14 +202,36 @@ $("chips").addEventListener("click", (e) => {
 });
 $("sort").addEventListener("change", (e) => view({ sort: (e.target as HTMLSelectElement).value as BrowseFilters["sort"] }));
 $("q").addEventListener("input", (e) => view({ q: (e.target as HTMLInputElement).value.slice(0, 100) }));
-$("grid").addEventListener("click", (e) => {
-  if ((e.target as HTMLElement).id === "more") {
+function show(slug: string) {
+  // remember where the list was, then add a step so Back returns to it
+  history.replaceState({ ...history.state, shown, y: scrollY }, "");
+  open = slug;
+  history.pushState({ shown, pushed: true }, "", hashFor(slug));
+  draw();
+  scrollTo(0, 0);
+}
+addEventListener("popstate", (e) => {
+  filters = filtersFrom(params());
+  open = params().get("p") ?? "";
+  shown = e.state?.shown ?? STEP;
+  draw();
+  scrollTo(0, e.state?.y ?? 0);
+});
+document.addEventListener("click", (e) => {
+  const t = e.target as HTMLElement;
+  const a = t.closest<HTMLAnchorElement>("a[data-open]");
+  if (a && data && !(e as MouseEvent).metaKey && !(e as MouseEvent).ctrlKey && (e as MouseEvent).button === 0) {
+    e.preventDefault();
+    return show(a.getAttribute("data-open")!);
+  }
+  if (t.closest("#back")) return history.state?.pushed ? history.back() : (open = "", saveView(), draw());
+  if (t.id === "more") {
     shown += STEP;
     saveView();
     draw();
     return;
   }
-  const b = (e.target as HTMLElement).closest("button[data-v]");
+  const b = t.closest("button[data-v]");
   if (!b) return;
   const id = b.getAttribute("data-v")!;
   const was = qty[id] || 0;
