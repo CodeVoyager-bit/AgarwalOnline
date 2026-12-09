@@ -23,8 +23,8 @@ let kept: Catalogue | null = null;
 let asking: Promise<Catalogue | null> | null = null;
 function loadCatalogue(): Promise<Catalogue | null> {
   if (kept && Date.now() - kept.at < FRESH_FOR) return Promise.resolve(kept);
-  asking ??= fetch("/api/catalog/all")
-    .then((response) => (response.ok ? (response.json() as Promise<Catalogue>) : null))
+  asking ??= fetch("/api/catalog/all", { priority: "low" })
+    .then((response) => (response.ok ? (response.json() as Promise<Omit<Catalogue, "at">>) : null))
     .then((data) => {
       if (data?.items) kept = { ...data, at: Date.now() };
       return kept;
