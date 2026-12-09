@@ -394,6 +394,8 @@ To ship a new APK (needs JDK 17 and the Android SDK; `~/.bubblewrap/config.json`
 2. In `android/`, run `npx @bubblewrap/cli update --skipVersionUpgrade`, then `npx @bubblewrap/cli build --skipPwaValidation` (it asks for the keystore password, or reads `BUBBLEWRAP_KEYSTORE_PASSWORD` and `BUBBLEWRAP_KEY_PASSWORD`).
 3. Copy `android/app-release-signed.apk` to `public/downloads/agarwal-online.apk`, update the size on `src/app/app/page.tsx` if it changed, and deploy.
 
+**Google Play.** Play takes the bundle, not the APK: upload `android/app-release-bundle.aab` (the same build) in Play Console. With Play App Signing, Google re-signs the app with its own key, so `assetlinks.json` must list both fingerprints: this key's, and Play's from Play Console → App integrity. Every upload needs a higher `appVersionCode`. Play's account-deletion rule is met by `/delete-account` (`src/lib/profile/delete-account.ts`); its URL goes in the Data safety form.
+
 ## Security
 
 - **Never commit secrets.** Git ignores `.env` and every other `.env.*` file except `.env.example`. Keep production values in your host's secret settings.

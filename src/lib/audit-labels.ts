@@ -45,6 +45,7 @@ const LABELS: Record<string, string> = {
   "product.audience": "Changed who sees a product",
   "product.show": "Showed a product in the shop",
   "product.hide": "Hid a product",
+  "profile.delete": "Deleted their own account",
   "profile.phone.add": "Added a mobile number",
   "profile.update": "Updated their profile",
   "promotion.create": "Created an offer",
