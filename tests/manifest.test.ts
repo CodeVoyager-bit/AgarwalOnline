@@ -36,10 +36,11 @@ describe("Install as an app", () => {
     for (const path of ["/login", "/signup", "/staff/login", "/api/auth/callback/google", "/auth/verify"])
       expect(untouched.test(path), path).toBe(true);
     for (const path of ["/", "/catalog", "/cart", "/account/orders", "/loginx"]) expect(untouched.test(path), path).toBe(false);
-    // the only things it ever stores are the offline notice and the starting screen (no shop data)
+    // the only things it ever stores are the offline notice, the starting screen and the shell screen (no shop data: the shell keeps its own copy of the catalogue in the page)
     expect(worker).toMatch(/const START = "\/app-start\.html";/);
     expect(worker.match(/cache\.add\w*\(/g)).toEqual(["cache.addAll("]);
-    expect(worker.match(/cache\.put\([^,]+/g)).toEqual(["cache.put(START"]);
+    expect(worker).toMatch(/const SAVED = \[START, SHELL\];/);
+    expect(worker.match(/cache\.put\([^,]+/g)).toEqual(["cache.put(pathname"]);
     expect(worker).not.toMatch(/navigationPreload\.enable/);
   });
 });
