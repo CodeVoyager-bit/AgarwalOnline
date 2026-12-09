@@ -34,7 +34,10 @@ test("Add on the saved screen puts it in the real basket, and a reload remembers
   await page.goto("/shell.html");
   await page.getByLabel("Search products").fill("shell test pen");
   const card = page.locator(".card", { hasText: "Shell Test Pen" });
+  // the stepper shows at once; wait for the save itself before leaving the page
+  const saved = page.waitForResponse((r) => r.url().includes("/api/cart") && r.request().method() === "POST");
   await card.getByRole("button", { name: "Add", exact: true }).click();
+  await saved;
   await expect(card.locator(".step span")).toHaveText("1");
   await expect(page.locator("#bar")).toContainText("1 item · ₹15");
   // the shop's own basket page sees the same line

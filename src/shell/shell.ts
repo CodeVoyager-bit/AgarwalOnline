@@ -157,7 +157,7 @@ function setQty(id: string, to: number, was: number) {
   if (to) qty[id] = to;
   else delete qty[id];
   draw();
-  fetch("/api/cart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ variantId: id, quantity: to }) })
+  fetch("/api/cart", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ variantId: id, quantity: to }) })
     .then((r) => {
       if (!r.ok) throw new Error();
     })
