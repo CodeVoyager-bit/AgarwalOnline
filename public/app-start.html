@@ -1,0 +1,77 @@
+<!doctype html>
+<!--
+  The app's starting screen. The Android app and the installed web app open here, not on "/":
+  the service worker (sw.js) keeps a copy on the phone, so the logo and grey shapes show at once,
+  even on a slow connection, and Chrome keeps them on screen until the real page arrives.
+  Before this the app showed an empty (in dark mode black) screen while the first page downloaded.
+  `?to=/cart` opens another page of the shop instead of the home page (the app's long-press shortcuts).
+  Nothing the shop sells is kept here: prices, stock and the basket always come fresh.
+-->
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="robots" content="noindex" />
+    <title>Agarwal Online</title>
+    <style>
+      html { color-scheme: light; background: #fff; }
+      body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #475569; }
+      main { max-width: 1100px; margin: 0 auto; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); }
+      .logo { display: block; width: 88px; height: 88px; margin: 12vh auto 12px; }
+      .name { margin: 0 0 32px; text-align: center; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 13px; }
+      .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+      .box { height: 120px; border-radius: 16px; background: #eef0f4; }
+      .box.wide { grid-column: 1 / -1; height: 150px; }
+      @media (min-width: 761px) {
+        .logo { margin-top: 10vh; }
+        .grid { grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .box { height: 160px; }
+        .box.wide { grid-column: span 2; height: 160px; }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .box { background: linear-gradient(90deg, #eef0f4 0%, #f7f8fa 50%, #eef0f4 100%) 0 0 / 200% 100%; animation: shine 1.4s ease-in-out infinite; }
+        @keyframes shine { to { background-position: -200% 0; } }
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-busy="true">
+      <svg class="logo" viewBox="0 0 512 512" role="img" aria-label="Agarwal Online">
+        <rect width="512" height="512" rx="112" fill="#1e3a8a" />
+        <g transform="translate(256 256) scale(0.92) translate(-256 -281)">
+          <path fill="#ffffff" fill-rule="evenodd" d="M114 404 L222 104 L290 104 L398 404 L330 404 L307 340 L205 340 L182 404 Z M223.8 288 L256 198.4 L288.2 288 Z" />
+          <rect x="178" y="430" width="156" height="28" rx="14" fill="#fbbf24" />
+        </g>
+      </svg>
+      <p class="name" role="status">Opening the shop…</p>
+      <div class="grid" aria-hidden="true">
+        <div class="box wide"></div>
+        <div class="box"></div>
+        <div class="box"></div>
+        <div class="box"></div>
+        <div class="box"></div>
+        <div class="box"></div>
+        <div class="box"></div>
+      </div>
+    </main>
+    <script>
+      // only a page of this shop: anything else (another site, "//evil.example") opens the home page
+      var to = new URLSearchParams(location.search).get("to") || "/";
+      var next;
+      try {
+        next = new URL(to, location.origin);
+      } catch (e) {
+        next = null;
+      }
+      if (!next || next.origin !== location.origin || next.pathname === location.pathname) next = new URL("/", location.origin);
+      // after this screen has been drawn: Chrome then keeps it showing until the shop's page is ready
+      requestAnimationFrame(function () {
+        setTimeout(function () {
+          location.replace(next.href);
+        }, 0);
+      });
+    </script>
+  </body>
+</html>

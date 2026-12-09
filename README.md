@@ -385,6 +385,7 @@ The Android app is a Trusted Web Activity: a small APK, built by Google's [Bubbl
 - `android/twa-manifest.json` describes the app (package `in.agarwalonline.app`, colours, icons from the live site); the rest of `android/` is generated from it.
 - `public/.well-known/assetlinks.json` holds the signing key's SHA-256 fingerprint. While it matches, the app opens without a browser address bar.
 - The built APK is served from `public/downloads/agarwal-online.apk`.
+- The app (and the installed web app) opens `/app-start.html` first: a logo and grey shapes that the service worker keeps on the phone, so the app never opens on an empty (in dark mode black) screen while the first page downloads. It then opens the home page, or the page in `?to=` for the long-press shortcuts.
 
 **The signing key is not in the repo.** It lives at `~/.android-keys/agarwal-online.keystore`, with its password in `~/.android-keys/agarwal-online-passwords.txt`. Back both up somewhere safe (a password manager). Android only installs an update signed with the same key, so without it everyone would have to uninstall the app and install a new one.
 
@@ -393,6 +394,8 @@ To ship a new APK (needs JDK 17 and the Android SDK; `~/.bubblewrap/config.json`
 1. In `android/twa-manifest.json`, raise `appVersionCode` by one and set `appVersionName`.
 2. In `android/`, run `npx @bubblewrap/cli update --skipVersionUpgrade`, then `npx @bubblewrap/cli build --skipPwaValidation` (it asks for the keystore password, or reads `BUBBLEWRAP_KEYSTORE_PASSWORD` and `BUBBLEWRAP_KEY_PASSWORD`).
 3. Copy `android/app-release-signed.apk` to `public/downloads/agarwal-online.apk`, update the size on `src/app/app/page.tsx` if it changed, and deploy.
+
+**Google Play.** Play takes the bundle, not the APK: upload `android/app-release-bundle.aab` (the same build) in Play Console. With Play App Signing, Google re-signs the app with its own key, so `assetlinks.json` must list both fingerprints: this key's, and Play's from Play Console → App integrity. Every upload needs a higher `appVersionCode`. Play's account-deletion rule is met by `/delete-account` (`src/lib/profile/delete-account.ts`); its URL goes in the Data safety form.
 
 ## Security
 

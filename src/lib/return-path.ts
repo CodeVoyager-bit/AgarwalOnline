@@ -2,7 +2,7 @@ import { listPath } from "./lists/links";
 import { schoolJoinPath } from "./schools/links";
 
 /** Pages people commonly sign in from, and are sent back to afterwards. */
-const EXACT = new Set(["/checkout", "/cart", "/account/wishlist", "/catalog", "/school"]);
+const EXACT = new Set(["/checkout", "/cart", "/account/wishlist", "/catalog", "/school", "/delete-account"]);
 
 /**
  * Where to go after signing in, when the person started somewhere specific (checkout, a product,

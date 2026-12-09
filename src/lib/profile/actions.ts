@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requirePermission } from "../auth/session";
 import { AuditLog, User } from "../db/models";
 import type { MutationState } from "../commerce/actions";
 import { plainMessage } from "../form-errors";
+import { DeleteBlocked, deleteAccount } from "./delete-account";
 
 export async function profileAction(
   _state: MutationState,
@@ -47,4 +49,21 @@ export async function profileAction(
           : "Unable to update your profile.",
     };
   }
+}
+
+/** Delete my account (/delete-account). Signed in only; the confirm dialog is on the form. */
+export async function deleteAccountAction(): Promise<MutationState> {
+  try {
+    const user = await requirePermission("profile:own");
+    await deleteAccount(user.id);
+  } catch (error) {
+    return {
+      error:
+        error instanceof DeleteBlocked
+          ? error.message
+          : "We couldn’t delete your account. Please try again, or write to us from the contact page.",
+    };
+  }
+  // the sign-in sessions are gone, so the next page draws for a signed-out visitor
+  redirect("/delete-account?done=1");
 }

@@ -3,11 +3,14 @@
  * Pages always come from the network, because prices, stock, the basket and sign-in must be live;
  * nothing the shop shows is ever cached here. Only when there is no connection at all does a
  * page give way to the small offline notice saved at install.
+ * The one exception is the app's starting screen (app-start.html: the logo and grey shapes, no
+ * shop data), answered from the phone so the app never opens on an empty screen.
  * It also shows push notifications (src/lib/push), and opens the right page when one is tapped.
  */
 // a new name whenever offline.html changes: phones keep the copy saved at install until this does
-const CACHE = "ags-offline-v2";
+const CACHE = "ags-offline-v3";
 const OFFLINE = "/offline.html";
+const START = "/app-start.html";
 // sign-in and its callbacks never pass through here at all
 const UNTOUCHED = /^\/(api|auth|login|signup|staff\/login)(\/|$)/;
 
@@ -15,7 +18,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.add(new Request(OFFLINE, { cache: "reload" })))
+      .then((cache) => cache.addAll([OFFLINE, START].map((url) => new Request(url, { cache: "reload" }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -35,7 +38,21 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   // only opening a page; forms, data requests, photos and scripts go straight to the network
   if (request.mode !== "navigate" || request.method !== "GET") return;
-  if (UNTOUCHED.test(new URL(request.url).pathname)) return;
+  const { pathname } = new URL(request.url);
+  if (pathname === START) {
+    // the saved copy at once, and a fresh one saved for next time
+    const fresh = caches.open(CACHE).then(async (cache) => {
+      const response = await fetch(START, { cache: "no-cache" });
+      if (response.ok) await cache.put(START, response.clone());
+      return response;
+    });
+    event.waitUntil(fresh.catch(() => {}));
+    event.respondWith(
+      caches.match(START).then((saved) => saved ?? fresh.catch(async () => (await caches.match(OFFLINE)) ?? Response.error())),
+    );
+    return;
+  }
+  if (UNTOUCHED.test(pathname)) return;
   event.respondWith(
     (async () => {
       try {

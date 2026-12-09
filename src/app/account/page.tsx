@@ -217,8 +217,8 @@ export default async function Account({
               ],
               [
                 mr ? "गोपनीयता आणि तुमची माहिती" : "Privacy & your data",
-                mr ? "आम्ही काय ठेवतो आणि हटवायला कसे सांगायचे" : "What we keep, and how to ask us to delete it",
-                "/p/privacy-policy#your-rights",
+                mr ? "तुमचे खाते हटवा, आणि आम्ही काय ठेवतो" : "Delete your account, and what we keep",
+                "/delete-account",
                 ShieldCheck,
               ],
               ...(representsSchool
