@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+
+// set by `npm run cf:build`: the build for Cloudflare Workers (wrangler.jsonc)
+const CLOUDFLARE = process.env.CLOUDFLARE_BUILD === "true";
+const NO_BROWSER = "./src/lib/documents/no-local-browser.ts";
 const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
@@ -15,10 +19,13 @@ const config: NextConfig = {
   // time, and the serverless Chromium's compressed browser files go along with the PDF route on Vercel.
   // The route is matched with "*", not "[id]": in a glob "[id]" means one letter, i or d, so it never
   // matched and every PDF on Vercel failed without the browser files (tests/next-config.test.ts)
-  serverExternalPackages: ["playwright-core", "@sparticuz/chromium"],
-  outputFileTracingIncludes: {
-    "/api/invoices/*/pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
-  },
+  // On Cloudflare (`npm run cf:build`) bills use Cloudflare's own browser instead (@cloudflare/playwright), and
+  // Playwright and the serverless Chromium are swapped for an empty stand-in: neither runs in a Worker.
+  serverExternalPackages: CLOUDFLARE ? ["@cloudflare/playwright"] : ["playwright-core", "@sparticuz/chromium"],
+  outputFileTracingIncludes: CLOUDFLARE ? {} : { "/api/invoices/*/pdf": ["./node_modules/@sparticuz/chromium/bin/**"] },
+  turbopack: CLOUDFLARE
+    ? { resolveAlias: { "playwright-core": NO_BROWSER, "@sparticuz/chromium": NO_BROWSER } }
+    : undefined,
   experimental: {
     // photo uploads go through server actions, which refuse bodies over 1 MB by default;
     // photos are shrunk in the browser first (components/photo-input.tsx), this is the safety net.

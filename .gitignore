@@ -26,6 +26,9 @@ playwright/.cache/
 
 # Deployment tooling
 .vercel/
+.open-next/
+.wrangler/
+.dev.vars
 
 # Logs
 *.log

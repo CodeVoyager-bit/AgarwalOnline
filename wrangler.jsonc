@@ -1,0 +1,22 @@
+// Cloudflare Workers setup (the `cloudfare` branch). Build and deploy with `npm run cf:deploy`;
+// secrets (MONGODB_URI, BETTER_AUTH_SECRET, …) are set in the Cloudflare dashboard, never here.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // must match the Worker the GitHub repo is connected to in Workers Builds, or its builds fail
+  "name": "agarwalonline",
+  // worker.ts wraps OpenNext's generated worker: one database connection per request, and the timers
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "agarwalonline" }],
+  // run beside the Atlas cluster in Mumbai (AWS ap-south-1): every page talks to it several times
+  "placement": { "region": "aws:ap-south-1" },
+  // bill PDFs (src/lib/documents/pdf.ts)
+  "browser": { "binding": "BROWSER" },
+  // which deployment this is, so the database indexes are built once per deployment (src/lib/db/connect.ts)
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  // the jobs vercel.json ran, as two timers (worker.ts says which job runs when; times are UTC)
+  "triggers": { "crons": ["0 21 * * *", "30 * * * *"] },
+  "observability": { "enabled": true },
+}

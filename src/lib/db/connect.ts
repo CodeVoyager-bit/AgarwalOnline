@@ -2,10 +2,14 @@ import { attachDatabasePool } from "@vercel/functions/db-connections";
 import mongoose from "mongoose";
 import { getEnv } from "../env";
 import { log } from "../logger";
+import { onCloudflare, requestScope } from "./request-scope";
 type MongoClient = InstanceType<typeof mongoose.mongo.MongoClient>;
 const globalDB = globalThis as typeof globalThis & {
   mongoPromise?: Promise<typeof mongoose>;
   mongoClients?: Map<string, MongoClient>;
+  cloudflareClient?: MongoClient;
+  /** On Cloudflare: the deployment whose indexes this copy has checked. */
+  indexesFor?: string;
 };
 
 /**
@@ -16,7 +20,7 @@ const globalDB = globalThis as typeof globalThis & {
  * deployment id and keep Mongoose's way.
  */
 const DEPLOY = process.env.VERCEL_DEPLOYMENT_ID;
-if (DEPLOY) {
+if (DEPLOY || onCloudflare) {
   mongoose.set("autoIndex", false);
   mongoose.set("autoCreate", false);
 }
@@ -59,7 +63,9 @@ export function watchSlowQueries(client: Pick<MongoClient, "on">, ms = 2000) {
  * connections in all, and every Vercel instance is a copy). It lives on globalThis so a dev
  * hot reload reuses it instead of leaking a new one.
  */
-export function mongoClient(uri = getEnv().MONGODB_URI): MongoClient {
+export function mongoClient(uri?: string): MongoClient {
+  if (onCloudflare) return cloudflareClient();
+  uri ??= getEnv().MONGODB_URI;
   globalDB.mongoClients ??= new Map();
   let client = globalDB.mongoClients.get(uri);
   if (!client) {
@@ -130,7 +136,109 @@ async function indexesOncePerDeploy(db: ReturnType<MongoClient["db"]>, deploy: s
   if (!failed.length) await notes.updateOne({ _id: "indexes" }, { $set: { deploy, at: new Date() } }, { upsert: true });
 }
 
+/*
+ * Cloudflare Workers can't use a connection opened for one request in another, so a pool shared by
+ * every page (as above) can't work there. Each request gets a client of its own instead, opened by
+ * its first query and closed by worker.ts once the page has been sent and its queries have finished;
+ * a page that needs nothing from the database (most guest pages, from the shop cache) opens none.
+ * That costs a new connection (a TLS handshake and sign-in, roughly 0.3 s) per page that queries.
+ *
+ * Mongoose and better-auth hold on to one client, database and collection object each, so on
+ * Cloudflare they get stand-ins, made once, that pass every call on to the current request's own.
+ */
+
+/** The current request's own client, made by its first query. */
+function requestClient(): MongoClient {
+  const scope = requestScope();
+  if (!scope) throw new Error("The database was used outside a request");
+  if (scope.client) return scope.client as MongoClient;
+  if (scope.closed) throw new Error("The database was used after its request had finished");
+  const client = new mongoose.mongo.MongoClient(getEnv().MONGODB_URI, {
+    serverSelectionTimeoutMS: 5000,
+    connectTimeoutMS: 10_000,
+    socketTimeoutMS: 15_000,
+    waitQueueTimeoutMS: 10_000,
+    // each connection is a new handshake and a page's queries are short: two at a time
+    maxPoolSize: 2,
+    minPoolSize: 0,
+    // checks the servers by asking now and then, without keeping a second connection to each open
+    serverMonitoringMode: "poll",
+    compressors: ["zlib"],
+    monitorCommands: true,
+  });
+  watchSlowQueries(client);
+  let running = 0;
+  client.on("commandStarted", () => running++);
+  client.on("commandSucceeded", () => running--);
+  client.on("commandFailed", () => running--);
+  scope.client = client;
+  scope.closers.push(async () => {
+    // what is still going (an after() task, a shelf read another page is waiting for) finishes first
+    const giveUp = Date.now() + 20_000;
+    await Promise.race([Promise.allSettled(scope.pending), new Promise((resolve) => setTimeout(resolve, 20_000))]);
+    while (running > 0 && Date.now() < giveUp) await new Promise((resolve) => setTimeout(resolve, 100));
+    await client.close();
+  });
+  return client;
+}
+
+/** An object shaped like `template` that reads everything from `current()` (the template outside a request). */
+function forward<T extends object>(template: T, current: () => T, own: Record<string, unknown> = {}): T {
+  return new Proxy(template, {
+    get(target, key) {
+      if (typeof key === "string" && Object.hasOwn(own, key)) return own[key];
+      const real = requestScope() ? current() : target;
+      const value = Reflect.get(real, key, real);
+      return typeof value === "function" ? value.bind(real) : value;
+    },
+  });
+}
+
+/** The stand-in client: made once, never connected itself (its address is a placeholder). */
+function cloudflareClient(): MongoClient {
+  if (globalDB.cloudflareClient) return globalDB.cloudflareClient;
+  const template = new mongoose.mongo.MongoClient("mongodb://cloudflare.invalid");
+  const db = (name?: string) =>
+    forward(template.db(name), () => requestClient().db(name), {
+      collection: (collection: string, options?: object) =>
+        forward(template.db(name).collection(collection), () =>
+          requestClient().db(name).collection(collection, options),
+        ),
+    });
+  return (globalDB.cloudflareClient = forward(template, requestClient, { db }));
+}
+
+if (onCloudflare) {
+  // Mongoose treats the stand-ins as an open connection: it never waits for one, nor makes one
+  mongoose.set("bufferCommands", false);
+  const client = cloudflareClient();
+  const connection = mongoose.connection as unknown as {
+    client: MongoClient;
+    db: unknown;
+    _readyState: number;
+    _hasOpened: boolean;
+  };
+  connection.client = client;
+  connection.db = client.db();
+  connection._readyState = mongoose.ConnectionStates.connected;
+  connection._hasOpened = true;
+}
+
 export async function connectDB() {
+  if (onCloudflare) {
+    // the first request a copy of the app answers checks the indexes for this deployment, as on Vercel
+    const scope = requestScope();
+    if (scope?.deploy && globalDB.indexesFor !== scope.deploy) {
+      globalDB.indexesFor = scope.deploy;
+      scope.pending.push(
+        indexesOncePerDeploy(cloudflareClient().db(), scope.deploy).catch((error) => {
+          globalDB.indexesFor = undefined;
+          log("warn", "db.indexes-failed", { error });
+        }),
+      );
+    }
+    return mongoose;
+  }
   if (!globalDB.mongoPromise)
     globalDB.mongoPromise = (async () => {
       // a test or script that connected Mongoose its own way keeps that connection

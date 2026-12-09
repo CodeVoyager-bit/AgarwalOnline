@@ -1,6 +1,7 @@
 import "server-only";
-import type { Browser, BrowserContext } from "playwright-core";
+import type { Browser, BrowserContext, Page } from "playwright-core";
 import { log } from "../logger";
+import { onCloudflare, requestScope } from "../db/request-scope";
 
 /*
  * A bill page turned into a PDF by a real Chromium, so every bill style, the Marathi text and the page
@@ -84,25 +85,46 @@ function discard(broken: Promise<BrowserContext> | null) {
 async function render(html: string) {
   const current = context();
   try {
-    const page = await (await current).newPage();
-    try {
-      // "domcontentloaded", not "load": the fonts and the logo come over the network, and waiting for all
-      // of them used to fail the whole PDF when one was slow. They get a little time below, then are left out.
-      await page.setContent(html.replace("</head>", `${FONTS}</head>`), { waitUntil: "domcontentloaded", timeout: 20_000 });
-      await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => log("warn", "bill-pdf.slow-assets", {}));
-      await page.evaluate(() => Promise.race([document.fonts.ready, new Promise((done) => setTimeout(done, 3_000))]));
-      return await page.pdf({ printBackground: true, preferCSSPageSize: true, format: "A4" });
-    } finally {
-      await page.close().catch(() => {});
-    }
+    return await draw(await (await current).newPage(), html);
   } catch (error) {
     discard(current);
     throw error;
   }
 }
 
+/** Draws the bill in `page`, then closes the page. */
+async function draw(page: Page, html: string) {
+  try {
+    // "domcontentloaded", not "load": the fonts and the logo come over the network, and waiting for all
+    // of them used to fail the whole PDF when one was slow. They get a little time below, then are left out.
+    await page.setContent(html.replace("</head>", `${FONTS}</head>`), { waitUntil: "domcontentloaded", timeout: 20_000 });
+    await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => log("warn", "bill-pdf.slow-assets", {}));
+    await page.evaluate(() => Promise.race([document.fonts.ready, new Promise((done) => setTimeout(done, 3_000))]));
+    return await page.pdf({ printBackground: true, preferCSSPageSize: true, format: "A4" });
+  } finally {
+    await page.close().catch(() => {});
+  }
+}
+
+/**
+ * On Cloudflare: Cloudflare's own browser (the BROWSER binding in wrangler.jsonc), one per bill, since a
+ * Worker can't share a browser between requests. The free plan allows 10 browser minutes a day.
+ */
+async function cloudflarePdf(html: string) {
+  const { launch } = await import("@cloudflare/playwright");
+  const binding = requestScope()?.env?.BROWSER;
+  if (!binding) throw new Error("No BROWSER binding: add it in wrangler.jsonc");
+  const browser = await launch(binding as Parameters<typeof launch>[0]);
+  try {
+    return await draw((await browser.newPage()) as unknown as Page, html);
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
 /** The PDF of a bill page's HTML. The page's own @page rule sets the paper (A4, A5 or the receipt roll). */
 export async function htmlToPdf(html: string) {
+  if (onCloudflare) return cloudflarePdf(html);
   if (shared.idle) clearTimeout(shared.idle);
   shared.idle = null;
   shared.busy += 1;
