@@ -31,7 +31,7 @@
       .chips button[aria-pressed=true] { background: var(--brand); border-color: var(--brand); color: #fff; }
       .note { margin: 4px 0 12px; font-size: 13px; color: var(--muted); }
       .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-      .card { display: block; color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
+      .card { display: block; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
       .art { aspect-ratio: 1; background: var(--tint); }
       .art img { display: block; width: 100%; height: 100%; object-fit: contain; }
       .body { padding: 10px; }
@@ -39,6 +39,13 @@
       .price { font-weight: 700; }
       .price s { margin-left: 6px; font-weight: 400; color: var(--muted); font-size: 13px; }
       .out { color: var(--offer); font-size: 13px; }
+      .buy { margin-top: 8px; }
+      .buy button, .buy a { min-height: 44px; width: 100%; border: 0; border-radius: 22px; background: var(--brand); color: #fff; font: inherit; font-weight: 700; display: grid; place-items: center; text-decoration: none; }
+      .buy a { background: #fff; color: var(--brand); border: 1px solid var(--brand); }
+      .step { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-radius: 22px; background: var(--brand); color: #fff; font-weight: 700; }
+      .step button { width: 48px; font-size: 20px; }
+      .badge { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: var(--offer); color: #fff; font-size: 11px; line-height: 18px; }
+      .badge[hidden] { display: none; }
       .skel { height: 220px; border-radius: 14px; background: var(--tint); }
       .empty { padding: 32px 0; text-align: center; color: var(--muted); }
       nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
@@ -62,14 +69,14 @@
     <nav aria-label="Shop">
       <a href="/shell.html" aria-current="page">Home</a>
       <a href="/catalog">Categories</a>
-      <a href="/cart">Basket</a>
+      <a href="/cart">Basket<span class="badge" id="count" hidden></span></a>
       <a href="/account">You</a>
     </nav>
     <script>
       (function () {
         var KEY = "ags-shell-v1";
         var SHOW = 48; // cards drawn at a time: "Show more" adds the next batch
-        var data = null, shelf = "", query = "", shown = SHOW;
+        var data = null, shelf = "", query = "", shown = SHOW, qty = {}, touched = false;
         var $ = function (id) { return document.getElementById(id); };
         var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
         var rupees = function (p) { return "₹" + (p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 }); };
@@ -99,7 +106,12 @@
           var best = (inStock ? v : item.variants).reduce(function (a, b) { return !a || b.pricePaise < a.pricePaise ? b : a; }, null);
           var price = best ? '<span class="price">' + rupees(best.pricePaise) + (best.mrpPaise > best.pricePaise ? "<s>" + rupees(best.mrpPaise) + "</s>" : "") + "</span>" : "";
           var img = item.image ? '<img src="' + esc(photo(item.image, 320)) + '" alt="" loading="lazy" decoding="async" width="320" height="320" />' : "";
-          return '<a class="card" href="/products/' + esc(item.slug) + '"><div class="art">' + img + '</div><div class="body"><h2 class="name">' + esc(item.name.en) + "</h2>" + price + (inStock ? "" : '<div class="out">Out of stock</div>') + "</div></a>";
+          var buy = "";
+          if (inStock && item.variants.length === 1) {
+            var id = v[0].id, n = qty[id] || 0;
+            buy = n ? '<div class="step"><button data-v="' + id + '" data-d="-1" aria-label="Remove one">−</button><span>' + n + '</span><button data-v="' + id + '" data-d="1" data-max="' + Math.min(v[0].maxQuantity || 99, v[0].available) + '" aria-label="Add one more">+</button></div>' : '<button data-v="' + id + '" data-d="1" data-max="' + Math.min(v[0].maxQuantity || 99, v[0].available) + '">Add</button>';
+          } else if (inStock) buy = '<a href="/products/' + esc(item.slug) + '">Choose</a>';
+          return '<div class="card"><a href="/products/' + esc(item.slug) + '" style="color:inherit;text-decoration:none;display:block"><div class="art">' + img + '</div><div class="body"><h2 class="name">' + esc(item.name.en) + "</h2>" + price + (inStock ? "" : '<div class="out">Out of stock</div>') + '</div></a><div class="body buy">' + buy + "</div></div>";
         }
 
         function draw() {
@@ -112,6 +124,20 @@
           $("grid").innerHTML = html || '<p class="empty" style="grid-column:1/-1">Nothing found. Try another word.</p>';
         }
 
+        function count() {
+          var n = 0; for (var k in qty) n += qty[k];
+          $("count").textContent = n; $("count").hidden = !n;
+        }
+        function loadBasket() {
+          fetch("/api/cart", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) { if (b && !touched) { qty = b.quantities; count(); draw(); } }).catch(function () {});
+        }
+        function setQty(id, to, was) {
+          touched = true; // a slow first read of the basket must not undo what was just tapped
+          qty[id] = to; if (!to) delete qty[id]; count(); draw();
+          fetch("/api/cart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ variantId: id, quantity: to }) })
+            .then(function (r) { if (!r.ok) throw 0; })
+            .catch(function () { qty[id] = was; if (!was) delete qty[id]; count(); draw(); note("Couldn't update the basket. Check your connection."); });
+        }
         function note(text) { $("note").textContent = text; }
 
         // 1. the saved copy, drawn at once
@@ -134,7 +160,16 @@
           if (!b) return;
           shelf = b.getAttribute("data-shelf"); shown = SHOW; draw();
         });
-        $("grid").addEventListener("click", function (e) { if (e.target.id === "more") { shown += SHOW; draw(); } });
+        $("grid").addEventListener("click", function (e) {
+          if (e.target.id === "more") { shown += SHOW; draw(); return; }
+          var b = e.target.closest("button[data-v]");
+          if (!b) return;
+          var id = b.getAttribute("data-v"), was = qty[id] || 0, to = was + Number(b.getAttribute("data-d"));
+          var max = Number(b.getAttribute("data-max")) || 99;
+          if (to > max) { note("That's all we have of this one."); return; }
+          setQty(id, Math.max(0, to), was);
+        });
+        loadBasket();
         $("q").addEventListener("input", function (e) { query = e.target.value.trim().toLowerCase(); shown = SHOW; draw(); });
       })();
     </script>
