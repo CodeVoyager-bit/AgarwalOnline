@@ -8,7 +8,7 @@ import { browseCatalog, filtersFrom, type Aisle, type BrowseFields, type BrowseF
 
 type Variant = { id: string; label: string; pricePaise: number; mrpPaise: number; available: number; maxQuantity: number };
 type Item = Omit<BrowseFields, "variants"> & { image?: string; reviewCount?: number; variants: Variant[] };
-type Catalogue = { at: number; items: Item[]; aisles: Aisle[]; synonyms: string[][] };
+type Catalogue = { at: number; theme?: Record<string, string>; items: Item[]; aisles: Aisle[]; synonyms: string[][] };
 
 const KEY = "ags-shell-v1";
 const STEP = 48; // cards drawn at a time
@@ -111,8 +111,17 @@ function summary() {
   bar.innerHTML = `<span>${n} ${n === 1 ? "item" : "items"} · ${rupees(paise)}</span><span>View basket →</span>`;
 }
 
+/** Best sellers and what's on offer, above the list on the home view (no search, shelf or sort). */
+function rails(items: Item[]) {
+  const live = items.filter((i) => i.variants.some((v) => v.available > 0));
+  const off = (i: Item) => Math.max(...i.variants.map((v) => (v.mrpPaise > v.pricePaise ? 1 - v.pricePaise / v.mrpPaise : 0)));
+  const row = (title: string, list: Item[]) => (list.length ? `<section class="rail"><h2>${title}</h2><div class="row">${list.map(card).join("")}</div></section>` : "");
+  return row("Best sellers", live.filter((i) => i.bestseller).slice(0, 12)) + row("On offer", live.filter((i) => off(i) > 0).sort((a, b) => off(b) - off(a)).slice(0, 12));
+}
+
 function draw() {
   if (!data) return;
+  for (const [name, value] of Object.entries(data.theme ?? {})) document.documentElement.style.setProperty(name, value);
   const item = open ? data.items.find((i) => i.slug === open) : undefined;
   $("list").hidden = Boolean(item);
   $("prod").hidden = !item;
@@ -129,6 +138,7 @@ function draw() {
   let html = list.slice(0, shown).map(card).join("");
   if (list.length > shown) html += `<button id="more" style="grid-column:1/-1;min-height:48px;border:1px solid var(--line);border-radius:24px;background:#fff;font:inherit">Show more (${list.length - shown})</button>`;
   $("grid").innerHTML = html || '<p class="empty" style="grid-column:1/-1">Nothing found. Try another word.</p>';
+  $("rails").innerHTML = !filters.q && !filters.category && filters.sort === "featured" ? rails(data.items) : "";
   $<HTMLSelectElement>("sort").value = filters.sort;
   $<HTMLInputElement>("q").value !== filters.q && ($<HTMLInputElement>("q").value = filters.q);
   $("total").textContent = `${list.length} ${list.length === 1 ? "product" : "products"}`;
