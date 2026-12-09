@@ -71,6 +71,9 @@
       .line .buy { width: 120px; margin: 0; }
       .sum { display: flex; justify-content: space-between; font-weight: 700; font-size: 18px; padding: 16px 0 8px; border-top: 2px solid var(--line); }
       .go { display: block; text-align: center; min-height: 48px; line-height: 48px; border-radius: 24px; background: var(--action); color: var(--on-action); font-weight: 700; text-decoration: none; }
+      #going { position: fixed; top: 0; left: 0; height: 3px; width: 0; z-index: 9; background: var(--offer, #fbbf24); animation: going 8s cubic-bezier(.1,.6,.2,1) forwards; }
+      #going[hidden] { display: none; }
+      @keyframes going { to { width: 92%; } }
       .skel { height: 220px; border-radius: 14px; background: var(--tint); }
       .empty { padding: 32px 0; text-align: center; color: var(--muted); }
       nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
@@ -103,6 +106,8 @@
       <a href="/cart" data-open="~basket">Basket<span class="badge" id="count" hidden></span></a>
       <a href="/account">You</a>
     </nav>
+    <div id="going" hidden></div>
+    <script type="speculationrules">{"prefetch":[{"urls":["/cart","/account","/checkout","/catalog"],"eagerness":"moderate"},{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
     <script>/*SCRIPT*/</script>
   </body>
 </html>

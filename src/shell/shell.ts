@@ -232,6 +232,8 @@ function show(slug: string) {
   draw();
   scrollTo(0, 0);
 }
+// back to a restored copy of this screen (the browser keeps it): the bar must not stay
+addEventListener("pageshow", () => ($("going").hidden = true));
 addEventListener("popstate", (e) => {
   filters = filtersFrom(params());
   open = params().get("p") ?? "";
@@ -246,6 +248,8 @@ document.addEventListener("click", (e) => {
     e.preventDefault();
     return show(a.getAttribute("data-open")!);
   }
+  const away = t.closest<HTMLAnchorElement>("a[href^='/']");
+  if (away && !away.hasAttribute("data-open") && !(e as MouseEvent).metaKey) $("going").hidden = false; // the real page is loading: show it
   if (t.closest("#back")) return history.state?.pushed ? history.back() : (open = "", saveView(), draw());
   if (t.id === "more") {
     shown += STEP;
