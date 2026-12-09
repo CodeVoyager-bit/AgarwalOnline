@@ -8,6 +8,8 @@ import "./staff.css";
 import { PlayfulFx } from "@/components/playful";
 import { NavProgress } from "@/components/nav-progress";
 import { Suspense } from "react";
+import { after } from "next/server";
+import { perf } from "@/lib/perf";
 import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
 import { liveAreaNames } from "@/lib/commerce/areas";
@@ -73,6 +75,16 @@ async function storedBasket(userId?: string) {
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // how long this page took, how much of it the database, and whether the copy was just started
+  // (src/lib/perf.ts); written after the response has gone, so it adds nothing to the wait
+  const pageDone = perf.page();
+  if (pageDone) {
+    try {
+      after(pageDone);
+    } catch {
+      // not inside a request (a build's prerender): nothing to time
+    }
+  }
   const [locale, categories, sections, user, areas, onOffer, front] = await Promise.all([
     currentLocale(),
     catalogCategories(),
