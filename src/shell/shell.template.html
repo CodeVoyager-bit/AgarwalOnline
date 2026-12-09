@@ -66,6 +66,11 @@
       .rail h2 { margin: 12px 0 8px; font-size: 18px; }
       .rail .row { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 8px; scrollbar-width: none; }
       .rail .card { flex: none; width: 160px; scroll-snap-align: start; }
+      .line { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+      .line img { width: 64px; height: 64px; object-fit: contain; background: var(--tint); border-radius: 8px; }
+      .line .buy { width: 120px; margin: 0; }
+      .sum { display: flex; justify-content: space-between; font-weight: 700; font-size: 18px; padding: 16px 0 8px; border-top: 2px solid var(--line); }
+      .go { display: block; text-align: center; min-height: 48px; line-height: 48px; border-radius: 24px; background: var(--action); color: var(--on-action); font-weight: 700; text-decoration: none; }
       .skel { height: 220px; border-radius: 14px; background: var(--tint); }
       .empty { padding: 32px 0; text-align: center; color: var(--muted); }
       nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
@@ -91,11 +96,11 @@
       </div>
       <section id="prod" hidden></section>
     </main>
-    <a class="bar" id="bar" href="/cart" hidden></a>
+    <a class="bar" id="bar" href="/cart" data-open="~basket" hidden></a>
     <nav aria-label="Shop">
       <a href="/shell.html" aria-current="page">Home</a>
       <a href="/catalog">Categories</a>
-      <a href="/cart">Basket<span class="badge" id="count" hidden></span></a>
+      <a href="/cart" data-open="~basket">Basket<span class="badge" id="count" hidden></span></a>
       <a href="/account">You</a>
     </nav>
     <script>/*SCRIPT*/</script>

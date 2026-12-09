@@ -71,6 +71,17 @@ function card(item: Item) {
   return `<div class="card"><a href="/products/${esc(item.slug)}" data-open="${esc(item.slug)}" style="color:inherit;text-decoration:none;display:block"><div class="art">${img}</div><div class="body"><h2 class="name">${esc(item.name.en)}</h2>${price}${live.length ? "" : '<div class="out">Out of stock</div>'}</div></a><div class="body buy">${buy}</div></div>`;
 }
 
+/** The basket screen (#p=~basket): lines from the saved catalogue, steppers, a subtotal. Delivery and offers are worked out at checkout. */
+function basket() {
+  const lines = (data?.items ?? []).flatMap((item) => item.variants.filter((v) => qty[v.id]).map((v) => ({ item, v })));
+  if (!lines.length) return '<button class="back" id="back">← Back</button><p class="empty">Your basket is empty.</p>';
+  const total = lines.reduce((t, { v }) => t + v.pricePaise * qty[v.id], 0);
+  const rows = lines
+    .map(({ item, v }) => `<div class="line">${item.image ? `<img src="${esc(photo(item.image, 128))}" alt="" width="64" height="64" />` : "<span></span>"}<div><strong>${esc(item.name.en)}</strong><div class="meta">${esc(v.label)} · ${rupees(v.pricePaise)}</div></div><div class="buy">${control(v)}</div></div>`)
+    .join("");
+  return `<button class="back" id="back">← Back</button><h1>Basket</h1>${rows}<div class="sum"><span>Subtotal</span><span>${rupees(total)}</span></div><p class="meta">Delivery and offers are added at checkout.</p><a class="go" href="/checkout">Checkout</a>`;
+}
+
 function product(item: Item) {
   const stars = item.rating ? `★ ${item.rating.toFixed(1)}${item.reviewCount ? ` (${item.reviewCount})` : ""} · ` : "";
   const img = item.image ? `<img src="${esc(photo(item.image, 720))}" alt="${esc(item.name.en)}" width="720" height="720" />` : "";
@@ -107,7 +118,7 @@ function summary() {
   $("count").textContent = String(n);
   $("count").hidden = !n;
   const bar = $("bar");
-  bar.hidden = !n;
+  bar.hidden = !n || open === "~basket";
   bar.innerHTML = `<span>${n} ${n === 1 ? "item" : "items"} · ${rupees(paise)}</span><span>View basket →</span>`;
 }
 
@@ -122,12 +133,13 @@ function rails(items: Item[]) {
 function draw() {
   if (!data) return;
   for (const [name, value] of Object.entries(data.theme ?? {})) document.documentElement.style.setProperty(name, value);
-  const item = open ? data.items.find((i) => i.slug === open) : undefined;
-  $("list").hidden = Boolean(item);
-  $("prod").hidden = !item;
+  const item = open && open !== "~basket" ? data.items.find((i) => i.slug === open) : undefined;
+  const screen = Boolean(item) || open === "~basket";
+  $("list").hidden = screen;
+  $("prod").hidden = !screen;
   summary();
-  if (item) {
-    $("prod").innerHTML = product(item);
+  if (screen) {
+    $("prod").innerHTML = item ? product(item) : basket();
     return;
   }
   const chips = [{ slug: "", en: "All" }, ...data.aisles]
