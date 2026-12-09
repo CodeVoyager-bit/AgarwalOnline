@@ -1,0 +1,86 @@
+<!doctype html>
+<!--
+  The app's home and category screen, kept on the phone (sw.js saves a copy, like app-start.html).
+  It opens at once, draws the shop from the last catalogue the phone saved, then asks /api/catalog/all
+  for a fresh one and redraws. Prices and stock shown are never older than the last visit and are
+  replaced as soon as the fresh copy arrives; the basket, checkout and every other page are the
+  real site, one tap away. Trial (app-shell branch). GENERATED: edit src/shell/shell.template.html and
+  src/shell/shell.ts, then `npm run build:shell`. The search, order and filters are the shop's own
+  (src/lib/catalog/browse.ts), bundled in, so this screen lists what the category page lists.
+  Colours here are the default theme, not the owners' pick.
+-->
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffd53d" />
+    <meta name="robots" content="noindex" />
+    <title>Agarwal Online</title>
+    <style>
+      :root { --brand: #1e3a8a; --band: #ffd53d; --ink: #1a1a1a; --muted: #5b6472; --line: #e4e7ec; --tint: #f3f4f7; --offer: #b42318; }
+      * { box-sizing: border-box; }
+      html { color-scheme: light; background: #fff; }
+      body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: var(--ink); padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
+      header { position: sticky; top: 0; z-index: 2; background: var(--band); padding: 10px 12px; }
+      .top { display: flex; align-items: center; gap: 10px; max-width: 1100px; margin: 0 auto; }
+      .brand { font-weight: 800; font-size: 18px; color: var(--ink); text-decoration: none; white-space: nowrap; }
+      .brand small { font-size: 10px; letter-spacing: 0.12em; margin-left: 4px; }
+      input[type=search] { flex: 1; min-width: 0; height: 44px; border: 0; border-radius: 22px; padding: 0 16px; font: inherit; background: #fff; }
+      main { max-width: 1100px; margin: 0 auto; padding: 12px; }
+      .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+      .chips button { flex: none; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 22px; background: #fff; font: inherit; color: var(--ink); }
+      .chips button[aria-pressed=true] { background: var(--brand); border-color: var(--brand); color: #fff; }
+      .note { margin: 4px 0 12px; font-size: 13px; color: var(--muted); }
+      .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+      .card { display: block; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
+      .art { aspect-ratio: 1; background: var(--tint); }
+      .art img { display: block; width: 100%; height: 100%; object-fit: contain; }
+      .body { padding: 10px; }
+      .name { margin: 0 0 4px; font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; }
+      .price { font-weight: 700; }
+      .price s { margin-left: 6px; font-weight: 400; color: var(--muted); font-size: 13px; }
+      .out { color: var(--offer); font-size: 13px; }
+      .buy { margin-top: 8px; }
+      .buy button, .buy a { min-height: 44px; width: 100%; border: 0; border-radius: 22px; background: var(--brand); color: #fff; font: inherit; font-weight: 700; display: grid; place-items: center; text-decoration: none; }
+      .buy a { background: #fff; color: var(--brand); border: 1px solid var(--brand); }
+      .step { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-radius: 22px; background: var(--brand); color: #fff; font-weight: 700; }
+      .step button { width: 48px; font-size: 20px; }
+      .badge { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: var(--offer); color: #fff; font-size: 11px; line-height: 18px; }
+      .badge[hidden] { display: none; }
+      .tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+      .tools select { min-height: 44px; border: 1px solid var(--line); border-radius: 22px; padding: 0 12px; font: inherit; background: #fff; }
+      #total { font-size: 13px; color: var(--muted); }
+      .bar { position: fixed; left: 12px; right: 12px; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 2; display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 18px; border-radius: 24px; background: var(--brand); color: #fff; text-decoration: none; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+      .bar[hidden] { display: none; }
+      .skel { height: 220px; border-radius: 14px; background: var(--tint); }
+      .empty { padding: 32px 0; text-align: center; color: var(--muted); }
+      nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+      nav a { flex: 1; min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 2px; color: var(--ink); text-decoration: none; font-size: 13px; }
+      nav a[aria-current] { color: var(--brand); font-weight: 700; }
+      @media (min-width: 761px) { .grid { grid-template-columns: repeat(4, 1fr); gap: 16px; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="top">
+        <a class="brand" href="/">Agarwal<small>ONLINE</small></a>
+        <input type="search" id="q" placeholder="Search products" aria-label="Search products" autocomplete="off" />
+      </div>
+    </header>
+    <main>
+      <div class="chips" id="chips" role="group" aria-label="Shelves"></div>
+      <div class="tools"><select id="sort" aria-label="Sort"><option value="featured">Featured</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option><option value="new">Newest first</option></select><span id="total"></span></div>
+      <p class="note" id="note" role="status"></p>
+      <div class="grid" id="grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+    </main>
+    <a class="bar" id="bar" href="/cart" hidden></a>
+    <nav aria-label="Shop">
+      <a href="/shell.html" aria-current="page">Home</a>
+      <a href="/catalog">Categories</a>
+      <a href="/cart">Basket<span class="badge" id="count" hidden></span></a>
+      <a href="/account">You</a>
+    </nav>
+    <script>/*SCRIPT*/</script>
+  </body>
+</html>

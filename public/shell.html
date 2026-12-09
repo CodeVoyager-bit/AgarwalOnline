@@ -4,8 +4,10 @@
   It opens at once, draws the shop from the last catalogue the phone saved, then asks /api/catalog/all
   for a fresh one and redraws. Prices and stock shown are never older than the last visit and are
   replaced as soon as the fresh copy arrives; the basket, checkout and every other page are the
-  real site, one tap away. Trial (app-shell branch): plain HTML and script, no framework, so the
-  screen is small enough to save whole. Colours here are the default theme, not the owners' pick.
+  real site, one tap away. Trial (app-shell branch). GENERATED: edit src/shell/shell.template.html and
+  src/shell/shell.ts, then `npm run build:shell`. The search, order and filters are the shop's own
+  (src/lib/catalog/browse.ts), bundled in, so this screen lists what the category page lists.
+  Colours here are the default theme, not the owners' pick.
 -->
 <html lang="en-IN">
   <head>
@@ -19,7 +21,7 @@
       :root { --brand: #1e3a8a; --band: #ffd53d; --ink: #1a1a1a; --muted: #5b6472; --line: #e4e7ec; --tint: #f3f4f7; --offer: #b42318; }
       * { box-sizing: border-box; }
       html { color-scheme: light; background: #fff; }
-      body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: var(--ink); padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+      body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: var(--ink); padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
       header { position: sticky; top: 0; z-index: 2; background: var(--band); padding: 10px 12px; }
       .top { display: flex; align-items: center; gap: 10px; max-width: 1100px; margin: 0 auto; }
       .brand { font-weight: 800; font-size: 18px; color: var(--ink); text-decoration: none; white-space: nowrap; }
@@ -46,10 +48,15 @@
       .step button { width: 48px; font-size: 20px; }
       .badge { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: var(--offer); color: #fff; font-size: 11px; line-height: 18px; }
       .badge[hidden] { display: none; }
+      .tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+      .tools select { min-height: 44px; border: 1px solid var(--line); border-radius: 22px; padding: 0 12px; font: inherit; background: #fff; }
+      #total { font-size: 13px; color: var(--muted); }
+      .bar { position: fixed; left: 12px; right: 12px; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 2; display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 18px; border-radius: 24px; background: var(--brand); color: #fff; text-decoration: none; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+      .bar[hidden] { display: none; }
       .skel { height: 220px; border-radius: 14px; background: var(--tint); }
       .empty { padding: 32px 0; text-align: center; color: var(--muted); }
       nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-      nav a { flex: 1; min-height: 56px; display: grid; place-items: center; color: var(--ink); text-decoration: none; font-size: 13px; }
+      nav a { flex: 1; min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 2px; color: var(--ink); text-decoration: none; font-size: 13px; }
       nav a[aria-current] { color: var(--brand); font-weight: 700; }
       @media (min-width: 761px) { .grid { grid-template-columns: repeat(4, 1fr); gap: 16px; } }
     </style>
@@ -63,115 +70,17 @@
     </header>
     <main>
       <div class="chips" id="chips" role="group" aria-label="Shelves"></div>
+      <div class="tools"><select id="sort" aria-label="Sort"><option value="featured">Featured</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option><option value="new">Newest first</option></select><span id="total"></span></div>
       <p class="note" id="note" role="status"></p>
       <div class="grid" id="grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
     </main>
+    <a class="bar" id="bar" href="/cart" hidden></a>
     <nav aria-label="Shop">
       <a href="/shell.html" aria-current="page">Home</a>
       <a href="/catalog">Categories</a>
       <a href="/cart">Basket<span class="badge" id="count" hidden></span></a>
       <a href="/account">You</a>
     </nav>
-    <script>
-      (function () {
-        var KEY = "ags-shell-v1";
-        var SHOW = 48; // cards drawn at a time: "Show more" adds the next batch
-        var data = null, shelf = "", query = "", shown = SHOW, qty = {}, touched = false;
-        var $ = function (id) { return document.getElementById(id); };
-        var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
-        var rupees = function (p) { return "₹" + (p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 }); };
-
-        // the same resizing as src/lib/image-loader.ts, for the hosts the shop's photos come from
-        function photo(src, w) {
-          try {
-            var u = new URL(src, location.origin);
-            if (u.hostname === "images.unsplash.com") { u.searchParams.set("w", w); u.searchParams.set("q", 70); u.searchParams.set("auto", "format"); return u.href; }
-            if (u.hostname === "images.pexels.com") { u.searchParams.set("w", w); u.searchParams.set("auto", "compress"); u.searchParams.set("cs", "tinysrgb"); return u.href; }
-            if (u.hostname === "res.cloudinary.com" && u.pathname.indexOf("/image/upload/") > -1) { u.pathname = u.pathname.replace("/image/upload/", "/image/upload/f_auto,q_auto,w_" + w + "/"); return u.href; }
-          } catch (e) {}
-          return src;
-        }
-
-        function matches(item) {
-          if (shelf && item.categorySlug !== shelf && (item.alsoOn || []).indexOf(shelf) < 0) return false;
-          if (!query) return true;
-          // every word typed must appear somewhere in the name, brand or aliases
-          var hay = (item.name.en + " " + (item.brand || "") + " " + (item.aliases || []).join(" ")).toLowerCase();
-          return query.split(/\s+/).every(function (w) { return hay.indexOf(w) > -1; });
-        }
-
-        function card(item) {
-          var v = item.variants.filter(function (x) { return x.available > 0; });
-          var inStock = v.length > 0;
-          var best = (inStock ? v : item.variants).reduce(function (a, b) { return !a || b.pricePaise < a.pricePaise ? b : a; }, null);
-          var price = best ? '<span class="price">' + rupees(best.pricePaise) + (best.mrpPaise > best.pricePaise ? "<s>" + rupees(best.mrpPaise) + "</s>" : "") + "</span>" : "";
-          var img = item.image ? '<img src="' + esc(photo(item.image, 320)) + '" alt="" loading="lazy" decoding="async" width="320" height="320" />' : "";
-          var buy = "";
-          if (inStock && item.variants.length === 1) {
-            var id = v[0].id, n = qty[id] || 0;
-            buy = n ? '<div class="step"><button data-v="' + id + '" data-d="-1" aria-label="Remove one">−</button><span>' + n + '</span><button data-v="' + id + '" data-d="1" data-max="' + Math.min(v[0].maxQuantity || 99, v[0].available) + '" aria-label="Add one more">+</button></div>' : '<button data-v="' + id + '" data-d="1" data-max="' + Math.min(v[0].maxQuantity || 99, v[0].available) + '">Add</button>';
-          } else if (inStock) buy = '<a href="/products/' + esc(item.slug) + '">Choose</a>';
-          return '<div class="card"><a href="/products/' + esc(item.slug) + '" style="color:inherit;text-decoration:none;display:block"><div class="art">' + img + '</div><div class="body"><h2 class="name">' + esc(item.name.en) + "</h2>" + price + (inStock ? "" : '<div class="out">Out of stock</div>') + '</div></a><div class="body buy">' + buy + "</div></div>";
-        }
-
-        function draw() {
-          if (!data) return;
-          var chips = '<button aria-pressed="' + (shelf === "") + '" data-shelf="">All</button>' + data.aisles.map(function (a) { return '<button aria-pressed="' + (shelf === a.slug) + '" data-shelf="' + esc(a.slug) + '">' + esc(a.en) + "</button>"; }).join("");
-          if ($("chips").innerHTML !== chips) $("chips").innerHTML = chips;
-          var list = data.items.filter(matches);
-          var html = list.slice(0, shown).map(card).join("");
-          if (list.length > shown) html += '<button class="chip" id="more" style="grid-column:1/-1;min-height:48px;border:1px solid var(--line);border-radius:24px;background:#fff;font:inherit">Show more (' + (list.length - shown) + ")</button>";
-          $("grid").innerHTML = html || '<p class="empty" style="grid-column:1/-1">Nothing found. Try another word.</p>';
-        }
-
-        function count() {
-          var n = 0; for (var k in qty) n += qty[k];
-          $("count").textContent = n; $("count").hidden = !n;
-        }
-        function loadBasket() {
-          fetch("/api/cart", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) { if (b && !touched) { qty = b.quantities; count(); draw(); } }).catch(function () {});
-        }
-        function setQty(id, to, was) {
-          touched = true; // a slow first read of the basket must not undo what was just tapped
-          qty[id] = to; if (!to) delete qty[id]; count(); draw();
-          fetch("/api/cart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ variantId: id, quantity: to }) })
-            .then(function (r) { if (!r.ok) throw 0; })
-            .catch(function () { qty[id] = was; if (!was) delete qty[id]; count(); draw(); note("Couldn't update the basket. Check your connection."); });
-        }
-        function note(text) { $("note").textContent = text; }
-
-        // 1. the saved copy, drawn at once
-        try { data = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-        if (data && data.items) { draw(); note("Showing what we saved last time. Updating…"); }
-
-        // 2. a fresh copy, then redraw; if there is no connection the saved one stays
-        fetch("/api/catalog/all", { cache: "no-cache" })
-          .then(function (r) { if (!r.ok) throw 0; return r.json(); })
-          .then(function (fresh) {
-            data = fresh;
-            try { localStorage.setItem(KEY, JSON.stringify(fresh)); } catch (e) {}
-            note("");
-            draw();
-          })
-          .catch(function () { note(data ? "No connection: showing what we saved last time." : "Can't reach the shop. Check your connection."); });
-
-        $("chips").addEventListener("click", function (e) {
-          var b = e.target.closest("button");
-          if (!b) return;
-          shelf = b.getAttribute("data-shelf"); shown = SHOW; draw();
-        });
-        $("grid").addEventListener("click", function (e) {
-          if (e.target.id === "more") { shown += SHOW; draw(); return; }
-          var b = e.target.closest("button[data-v]");
-          if (!b) return;
-          var id = b.getAttribute("data-v"), was = qty[id] || 0, to = was + Number(b.getAttribute("data-d"));
-          var max = Number(b.getAttribute("data-max")) || 99;
-          if (to > max) { note("That's all we have of this one."); return; }
-          setQty(id, Math.max(0, to), was);
-        });
-        loadBasket();
-        $("q").addEventListener("input", function (e) { query = e.target.value.trim().toLowerCase(); shown = SHOW; draw(); });
-      })();
-    </script>
+    <script>"use strict";(()=>{function f(e){return e.normalize("NFKC").toLocaleLowerCase("en-IN").replace(/[^\p{L}\p{M}\p{N}\s]/gu," ").replace(/\s+/g," ").trim().slice(0,100)}var $=[["pen","kalam","\u092A\u0947\u0928"],["notebook","vahi","\u0935\u0939\u0940","copy"],["pencil","pensil","\u092A\u0947\u0928\u094D\u0938\u093F\u0932"],["eraser","rubber","khodrabar","\u0916\u094B\u0921\u0930\u092C\u0930"],["sharpener","sharpner","shapner"],["scale","ruler","patti","\u092A\u091F\u094D\u091F\u0940"],["refill","\u0930\u093F\u092B\u093F\u0932"],["glue","gum","gond","\u0917\u094B\u0902\u0926"],["colour","color","rang","\u0930\u0902\u0917"],["crayon","khadu","\u0916\u0921\u0942"],["diary","\u0921\u093E\u092F\u0930\u0940"],["file","folder","\u092B\u093E\u0908\u0932"],["gift","present","bhet","\u092D\u0947\u091F"],["card","greeting","\u0936\u0941\u092D\u0947\u091A\u094D\u091B\u093E\u092A\u0924\u094D\u0930"],["rice","chawal","chaval","\u0924\u093E\u0902\u0926\u0942\u0933","tandul"],["milk","doodh","dudh","\u0926\u0942\u0927"],["tea","chai","\u091A\u0939\u093E"],["atta","aata","flour","\u092A\u0940\u0920"],["salt","namak","\u092E\u0940\u0920"],["oil","tel","\u0924\u0947\u0932"]];function M(e){return/^[a-z]{4,}$/.test(e)?/(ches|shes|sses|xes|zes)$/.test(e)?e.slice(0,-2):e.endsWith("ies")?`${e.slice(0,-3)}y`:e.endsWith("s")&&!e.endsWith("ss")?e.slice(0,-1):e:e}var P=e=>e.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");function C(e,t=$){return f(e).split(" ").filter(Boolean).slice(0,6).map(o=>{let i=M(o),r=new Set([o,i]);for(let l of t){let n=l.map(f).filter(Boolean);n.some(a=>a===o||M(a)===i)&&n.forEach(a=>r.add(a))}return[...r]})}function q(e){return e.map(P).join("|")}function B(e){if(!/^[a-z]{4,}$/.test(e))return P(e);let t=[...e],s=new Set([t.map(P).join(".?")]);return t.forEach((o,i)=>{s.add(t.map((r,l)=>l===i?".":r).join("")),s.add(t.filter((r,l)=>l!==i).join(""))}),[...s].join("|")}function j(e,t,s){let o=[e.name.en,e.name.mr].map(f),i=[e.brand??"",...e.aliases??[]].map(f),r=o.some(l=>l.includes(f(t)))?5:0;for(let l of s){let n=0;for(let a of l){for(let p of o){let g=p.split(" ");g.includes(a)?n=Math.max(n,4):g.some(h=>h.startsWith(a))?n=Math.max(n,3):p.includes(a)&&(n=Math.max(n,2))}i.some(p=>p.includes(a))&&(n=Math.max(n,1))}r+=n}return r}function A(e,t){let s=0;for(let o of t){let i=new RegExp(o,"i");[e.name.en,e.name.mr].some(r=>i.test(f(r)))?s+=3:[e.brand??"",...e.aliases??[]].some(r=>i.test(f(r)))&&(s+=1)}return s}var _=["stationery","toys-games","books","gifts-party","food","office","home-pooja","bags","pens","pencils","colours-markers","long-books","notebooks","diaries","project-paper","school-essentials","art-craft","office-supplies","games-puzzles","learning-toys","building-sets","outdoor-play","pretend-play","baby-toddler","chocolates-sweets","namkeen-papad","khakra","snacksfood-gajak","instant-mixes","pooja-needs","home-essentials","party-gifting","partydecoration-birthdayparty","partydecoration-babyshower","partydecoration-celebrations","partydecoration-disposableproducts","returngift-stationarykits","books-englishstorybooks","books-englishnovels","books-hindinovels","books-marathinovels","mm"],F=e=>_.indexOf(e)+1||99,z=e=>[e.categorySlug,...e.alsoOn??[]],W=500;function U(e,t,s,o){let i=C(t,[...$,...o]),r=g=>{let h=new RegExp(g,"i"),k=new Set(s.filter(m=>h.test(m.en)||h.test(m.mr)).map(m=>m.slug));return m=>z(m).some(x=>k.has(x))||[m.name?.en,m.name?.mr,m.brand,...m.aliases??[]].some(x=>typeof x=="string"&&h.test(x))},l=g=>{let h=g.map(r);return e.filter(k=>h.every(m=>m(k))).slice(0,W)},n=l(i.map(q)),a=n.length?null:i.map(g=>[...new Set(g.slice(0,2))].map(B).join("|"));a&&(n=l(a));let p=new Map(n.map(g=>[g.id,a?A(g,a):j(g,t,i)]));return n.sort((g,h)=>p.get(h.id)-p.get(g.id))}function I(e,t,s){let o=f(t.q),i=e.filter(n=>n.variants.length>0&&(!t.slug||n.slug===t.slug)&&(!t.category||z(n).includes(t.category)));t.sort==="new"&&(i=[...i].sort((n,a)=>a.createdAt-n.createdAt));let r;if(s.matched){let n=new Map(i.map(a=>[a.id,a]));r=s.matched.map(a=>n.get(a)).filter(a=>!!a)}else r=o?U(i,o,s.aisles,s.synonyms):[...i];t.inStock==="true"&&(r=r.filter(n=>n.variants.some(a=>a.available>0))),t.rating&&(r=r.filter(n=>n.rating>=t.rating)),t.sort==="price-asc"&&r.sort((n,a)=>n.variants[0].pricePaise-a.variants[0].pricePaise),t.sort==="price-desc"&&r.sort((n,a)=>a.variants[0].pricePaise-n.variants[0].pricePaise),t.sort==="discount"&&r.sort((n,a)=>1-a.variants[0].pricePaise/a.variants[0].mrpPaise-(1-n.variants[0].pricePaise/n.variants[0].mrpPaise)),t.sort==="featured"&&!o&&!s.matched&&r.sort((n,a)=>(t.category?0:F(n.categorySlug)-F(a.categorySlug)||n.categorySlug.localeCompare(a.categorySlug))||Number(a.bestseller)-Number(n.bestseller)||n.name.en.localeCompare(a.name.en,"en",{numeric:!0}));let l=n=>n.variants.some(a=>a.available>0);return s.forSchools||r.sort((n,a)=>Number(l(a))-Number(l(n))),r}var K=["featured","price-asc","price-desc","discount","new"];function N(e){let t=e.get("sort"),s=Number(e.get("rating"));return{q:(e.get("q")??"").slice(0,100),category:(e.get("category")??"").slice(0,60),sort:K.includes(t??"")?t:"featured",inStock:e.get("inStock")??void 0,rating:Number.isInteger(s)&&s>=1&&s<=5?s:void 0}}var R="ags-shell-v1",L=48,c=e=>document.getElementById(e),v=e=>String(e).replace(/[&<>"']/g,t=>`&#${t.charCodeAt(0)};`),T=e=>"\u20B9"+(e/100).toLocaleString("en-IN",{maximumFractionDigits:2}),d=null,u=N(new URLSearchParams(location.hash.slice(1))),w=history.state?.shown??L,y={},O=!1;function V(e,t){try{let s=new URL(e,location.origin);if(s.hostname==="images.unsplash.com")return s.searchParams.set("w",String(t)),s.searchParams.set("q","70"),s.searchParams.set("auto","format"),s.href;if(s.hostname==="images.pexels.com")return s.searchParams.set("w",String(t)),s.searchParams.set("auto","compress"),s.searchParams.set("cs","tinysrgb"),s.href;if(s.hostname==="res.cloudinary.com"&&s.pathname.includes("/image/upload/"))return s.pathname=s.pathname.replace("/image/upload/",`/image/upload/f_auto,q_auto,w_${t}/`),s.href}catch{}return e}function J(e){let t=e.variants.filter(n=>n.available>0),s=(t.length?t:e.variants).reduce((n,a)=>a.pricePaise<n.pricePaise?a:n),i=`<span class="price">${e.variants.length>1?"from ":""}${T(s.pricePaise)}${s.mrpPaise>s.pricePaise?`<s>${T(s.mrpPaise)}</s>`:""}</span>`,r=e.image?`<img src="${v(V(e.image,320))}" alt="" loading="lazy" decoding="async" width="320" height="320" />`:"",l="";if(t.length&&e.variants.length===1){let n=t[0],a=Math.min(n.maxQuantity||99,n.available),p=y[n.id]||0;l=p?`<div class="step"><button data-v="${n.id}" data-d="-1" aria-label="Remove one">\u2212</button><span>${p}</span><button data-v="${n.id}" data-d="1" data-max="${a}" aria-label="Add one more">+</button></div>`:`<button data-v="${n.id}" data-d="1" data-max="${a}">Add</button>`}else t.length&&(l=`<a href="/products/${v(e.slug)}">Choose</a>`);return`<div class="card"><a href="/products/${v(e.slug)}" style="color:inherit;text-decoration:none;display:block"><div class="art">${r}</div><div class="body"><h2 class="name">${v(e.name.en)}</h2>${i}${t.length?"":'<div class="out">Out of stock</div>'}</div></a><div class="body buy">${l}</div></div>`}function H(){let e=new URLSearchParams;u.category&&e.set("category",u.category),u.q&&e.set("q",u.q),u.sort!=="featured"&&e.set("sort",u.sort),history.replaceState({shown:w},"",e.size?`#${e}`:location.pathname)}function Q(){let e=0,t=0,s=new Map;for(let i of d?.items??[])for(let r of i.variants)s.set(r.id,r.pricePaise);for(let[i,r]of Object.entries(y))e+=r,t+=r*(s.get(i)??0);c("count").textContent=String(e),c("count").hidden=!e;let o=c("bar");o.hidden=!e,o.innerHTML=`<span>${e} ${e===1?"item":"items"} \xB7 ${T(t)}</span><span>View basket \u2192</span>`}function b(){if(!d)return;let e=[{slug:"",en:"All"},...d.aisles].map(o=>`<button aria-pressed="${u.category===o.slug}" data-shelf="${v(o.slug)}">${v(o.en)}</button>`).join("");c("chips").innerHTML!==e&&(c("chips").innerHTML=e);let t=I(d.items,u,{aisles:d.aisles,synonyms:d.synonyms}),s=t.slice(0,w).map(J).join("");t.length>w&&(s+=`<button id="more" style="grid-column:1/-1;min-height:48px;border:1px solid var(--line);border-radius:24px;background:#fff;font:inherit">Show more (${t.length-w})</button>`),c("grid").innerHTML=s||'<p class="empty" style="grid-column:1/-1">Nothing found. Try another word.</p>',c("sort").value=u.sort,c("q").value!==u.q&&(c("q").value=u.q),c("total").textContent=`${t.length} ${t.length===1?"product":"products"}`,Q()}var S=e=>c("note").textContent=e,E=e=>{u={...u,...e},w=L,H(),b()};function D(e,t,s){O=!0,t?y[e]=t:delete y[e],b(),fetch("/api/cart",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({variantId:e,quantity:t})}).then(o=>{if(!o.ok)throw new Error}).catch(()=>{s?y[e]=s:delete y[e],b(),S("Couldn\u2019t update the basket. Check your connection.")})}try{d=JSON.parse(localStorage.getItem(R)??"null")}catch{d=null}d?.items&&(b(),S("Showing what we saved last time. Updating\u2026"));fetch("/api/catalog/all",{cache:"no-cache"}).then(e=>{if(!e.ok)throw new Error;return e.json()}).then(e=>{d=e;try{localStorage.setItem(R,JSON.stringify(e))}catch{}S(""),b()}).catch(()=>S(d?"No connection: showing what we saved last time.":"Can\u2019t reach the shop. Check your connection."));fetch("/api/cart",{cache:"no-store"}).then(e=>e.ok?e.json():null).then(e=>{e&&!O&&(y=e.quantities,b())}).catch(()=>{});c("chips").addEventListener("click",e=>{let t=e.target.closest("button");t&&E({category:t.getAttribute("data-shelf")??""})});c("sort").addEventListener("change",e=>E({sort:e.target.value}));c("q").addEventListener("input",e=>E({q:e.target.value.slice(0,100)}));c("grid").addEventListener("click",e=>{if(e.target.id==="more"){w+=L,H(),b();return}let t=e.target.closest("button[data-v]");if(!t)return;let s=t.getAttribute("data-v"),o=y[s]||0,i=o+Number(t.getAttribute("data-d"));if(i>(Number(t.getAttribute("data-max"))||99))return S("That\u2019s all we have of this one.");D(s,Math.max(0,i),o)});})();</script>
   </body>
 </html>
