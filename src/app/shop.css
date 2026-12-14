@@ -454,3 +454,35 @@ body:has(.cart-bar) .shelf-rail { max-height: calc(100dvh - var(--rail-top) - va
 .incognito-note { display: flex; align-items: flex-start; gap: 10px; line-height: 1.45; }
 .incognito-note svg { flex: none; margin-top: 3px; }
 
+/* "Order again" on the home page: the last order as one card, with one button to put it all in the basket.
+   Phone first: one column of slim lines, the button as wide as the card; a computer lays the lines side by side. */
+.again-card { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--paper); }
+.again-lines { display: grid; gap: 2px 24px; margin: 0; padding: 0; list-style: none; }
+.again-lines li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 60px; }
+.again-lines li + li { border-top: 1px solid var(--line); }
+.again-thumb { position: relative; width: 48px; height: 48px; overflow: hidden; border-radius: var(--r-md); background: var(--brand-soft); }
+.again-thumb img { object-fit: cover; }
+.again-thumb .aisle-icon { position: absolute; inset: 0; width: 55%; height: 55%; margin: auto; color: var(--brand); opacity: 0.55; }
+.again-name { min-width: 0; }
+.again-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92rem; font-weight: 700; line-height: 1.3; }
+.again-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+.again-lines b { font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.again-more { margin: -4px 0 0; color: var(--muted); font-size: 0.82rem; }
+.again-foot { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.again-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; }
+.again-sum strong { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.again-sum span { color: var(--muted); font-size: 0.82rem; }
+.again-form { display: grid; gap: 8px; }
+.again-form .primary-button, .again-done .primary-button { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; text-decoration: none; }
+/* once it is all in the basket: a line saying so, and the way to the basket */
+.again-done { display: grid; gap: 8px; }
+.again-done p { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; color: var(--brand); font-size: 0.92rem; font-weight: 700; }
+@media (min-width: 761px) {
+  /* the lines on the left, the total and the button in a panel of their own: a single line isn't stretched across the page */
+  .again-card { grid-template-columns: minmax(0, 1fr) 250px; grid-template-areas: "lines foot" "more foot"; align-items: start; gap: 0 24px; padding: 18px 20px; }
+  .again-lines { grid-area: lines; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .again-lines li + li { border-top: 0; }
+  .again-more { grid-area: more; margin: 10px 0 0; }
+  .again-foot { grid-area: foot; align-self: stretch; align-content: center; gap: 12px; padding: 0 0 0 24px; border-top: 0; border-left: 1px solid var(--line); }
+  .again-sum { display: grid; gap: 2px; }
+}

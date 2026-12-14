@@ -14,7 +14,8 @@ import { deliveryRules } from "@/lib/commerce/service";
 import { categoryImages, productImages } from "@/lib/catalog/images";
 import { catalog, catalogCategories, catalogSections, shelfPhotos } from "@/lib/catalog/queries";
 import { ProductCard } from "@/components/product-card";
-import { buyAgain as buyAgainFor } from "@/lib/catalog/buy-again";
+import { orderAgain as orderAgainFor } from "@/lib/catalog/order-again";
+import { OrderAgain } from "@/components/order-again";
 import { DeliveryPromise } from "@/components/delivery-promise";
 import { currentUser } from "@/lib/auth/session";
 import { currentLocale } from "@/lib/i18n";
@@ -62,8 +63,8 @@ const copy = {
     amountOff: (amount: string) => `${amount} off`,
     aisles: "Shop by category",
     allAisles: (n: number) => `All ${n} categories`,
-    usuals: "Your usuals",
-    usualsTitle: "Buy it again",
+    againTitle: "Order again",
+    againSub: (date: string) => `Your last order, ${date}`,
     pastOrders: "Past orders",
     popular: "Popular in the shop",
     seeAll: "See all",
@@ -101,8 +102,8 @@ const copy = {
     amountOff: (amount: string) => `${amount} सूट`,
     aisles: "विभागानुसार खरेदी",
     allAisles: (n: number) => `सर्व ${n} विभाग`,
-    usuals: "तुमच्या नेहमीच्या वस्तू",
-    usualsTitle: "पुन्हा खरेदी करा",
+    againTitle: "पुन्हा ऑर्डर करा",
+    againSub: (date: string) => `तुमची मागील ऑर्डर, ${date}`,
     pastOrders: "मागील ऑर्डर",
     popular: "दुकानातील लोकप्रिय",
     seeAll: "सर्व पाहा",
@@ -164,13 +165,13 @@ export default async function Home() {
     deliveryRules(),
   ]);
   // everything that only needs to know who's signed in, in one round
-  const [family, activeOffers, areaDocs, buyAgain, shop, front, areaFees, upiAtDoor] = await Promise.all([
+  const [family, activeOffers, areaDocs, again, shop, front, areaFees, upiAtDoor] = await Promise.all([
     user ? familyOf(user.id) : null,
     // a private code handed out in person, or one used up, is never advertised here
     liveOffers().then((offers) => offers.filter(runningAt(now)).filter(advertisable).slice(0, 2)),
     liveAreaNames(),
-    // what they buy most, from their recent orders (it used to be only the last order, even a cancelled one)
-    user ? buyAgainFor(user.id, products) : [],
+    // their last order, to put back in the basket in one tap
+    user ? orderAgainFor(user.id, products) : null,
     taxProfile(),
     shopSettings("storefront"),
     liveAreaFees(),
@@ -212,7 +213,6 @@ export default async function Home() {
     for (const product of picked) shown.add(product.id);
     return spread(picked);
   };
-  const buyAgainRow = take(buyAgain, 5);
   const popular = take(bestsellers.length ? bestsellers : products, 10);
   const newRow = take(newest, 10);
   /** Accurate offer terms, built from the promotion record rather than written copy. */
@@ -344,21 +344,15 @@ export default async function Home() {
             </div>
           </section>
         )}
-        {buyAgainRow.length > 0 && (
+        {again && (
           <Section
             id="again-title"
-            title={t.usualsTitle}
-            subtitle={t.usuals}
+            title={t.againTitle}
+            subtitle={t.againSub(again.at.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }))}
             link="/account/orders"
             linkLabel={t.pastOrders}
           >
-            <div className="product-grid">
-              {/* lazy: the first rail starts at the bottom of a phone's first screen (below it on a
-                  computer), and an eager card's photo was preloaded ahead of the page's own styles */}
-              {buyAgainRow.map((product) => (
-                <ProductCard key={product.id} product={product} locale={locale} />
-              ))}
-            </div>
+            <OrderAgain orderId={again.orderId} lines={again.lines} missing={again.missing} locale={locale} />
           </Section>
         )}
         {popular.length > 0 && (
