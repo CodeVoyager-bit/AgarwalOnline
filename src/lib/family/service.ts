@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shopperSees } from "../commerce/incognito";
 import { connectDB } from "../db/connect";
 import { User } from "../db/models";
 import { Order } from "../commerce/models";
@@ -272,7 +273,7 @@ export async function invoiceOrder(user: { id: string; roles: readonly Role[] },
   if (!id.success) return null;
   await connectDB();
   if (hasPermission(user.roles, "order:manage")) return Order.findById(id.data);
-  const own = await Order.findOne({ _id: id.data, customerId: user.id });
+  const own = await Order.findOne({ _id: id.data, customerId: user.id, ...shopperSees() });
   if (own) return own;
   const family = await Family.findOne({ adults: user.id }).select("adults");
   return family ? Order.findOne({ _id: id.data, ...familyOrders(family) }) : null;

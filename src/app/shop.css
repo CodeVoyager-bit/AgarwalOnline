@@ -443,3 +443,14 @@ body:has(.cart-bar) .shelf-rail { max-height: calc(100dvh - var(--rail-top) - va
 
 /* A section's own page (/shop/stationery): its shelves as tiles under the heading, then its popular products */
 .section-page .section-shelves { margin: 4px 0 8px; }
+
+/* Incognito order (src/lib/commerce/incognito.ts): the checkbox at checkout and the note on the order page */
+/* as specific as the rule that centres every checkbox row (globals.css), so a four-line label keeps its box at the top */
+.form-stack label.incognito-choice:has(> input[type="checkbox"]) { align-items: start; margin-top: 4px; }
+.incognito-choice input { margin-top: 2px; }
+.incognito-choice > span { display: grid; gap: 2px; }
+.incognito-choice strong { font-weight: 700; }
+.incognito-choice small { font-weight: 400; line-height: 1.4; }
+.incognito-note { display: flex; align-items: flex-start; gap: 10px; line-height: 1.45; }
+.incognito-note svg { flex: none; margin-top: 3px; }
+

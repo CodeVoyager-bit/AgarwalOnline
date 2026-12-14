@@ -11,7 +11,7 @@ export const metadata = { title: "Notifications", robots: { index: false } };
 
 export default async function NotificationsPage() {
   const user = await requirePage("profile:own");
-  const notifications = await Notification.find({ userId: user.id })
+  const notifications = await Notification.find({ userId: user.id, quiet: { $ne: true } })
     .sort({ createdAt: -1 })
     .limit(100);
   const unread = notifications.filter((item) => !item.readAt).length;

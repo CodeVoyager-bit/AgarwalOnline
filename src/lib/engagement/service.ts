@@ -3,6 +3,7 @@ import { z } from "zod";
 import { connectDB } from "../db/connect";
 import { Product, User } from "../db/models";
 import { Notification, WishlistItem } from "./models";
+import { Order } from "../commerce/models";
 import { shopperVisible } from "../catalog/visibility";
 import { rolesWith, type Permission } from "../auth/permissions";
 import { formatPrice } from "../display";
@@ -106,11 +107,18 @@ export async function notify(
   },
   session?: mongoose.ClientSession,
 ) {
+  // A message about an incognito order says nothing of what it holds, shows on the phone only and is
+  // never listed in the bell (every order message links to its order page, so that is how it is found).
+  const orderId = /^\/account\/orders\/([a-f\d]{24})/i.exec(input.href ?? "")?.[1];
+  const incognito = orderId
+    ? Boolean(await Order.exists({ _id: orderId, incognito: true }).session(session ?? null))
+    : false;
   const payload = {
     ...input,
-    title: input.title.slice(0, 120),
-    body: input.body.slice(0, 500),
-    expiresAt: new Date(Date.now() + 180 * 86400 * 1000),
+    title: incognito ? "Agarwal Online" : input.title.slice(0, 120),
+    body: incognito ? "There is an update on your order." : input.body.slice(0, 500),
+    ...(incognito ? { quiet: true } : {}),
+    expiresAt: new Date(Date.now() + (incognito ? 1 : 180) * 86400 * 1000),
   };
   if (session) {
     const created = await Notification.create([payload], { session });

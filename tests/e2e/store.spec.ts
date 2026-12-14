@@ -198,7 +198,8 @@ test("customer OTP, basket, address, COD, tracking and cancellation", async ({
   const terms = page.locator(".checkout-summary").getByRole("link", { name: /Terms & Conditions/ });
   await expect(terms).toHaveAttribute("href", "/p/terms-and-conditions");
   await expect(terms).toHaveAttribute("target", "_blank");
-  await page.getByRole("checkbox").check();
+  // checkout has two boxes now (Incognito order, and this one): the one that agrees to the Terms
+  await page.getByRole("checkbox", { name: /I confirm this order/ }).check();
   await page
     .getByRole("button", { name: "Confirm Cash on Delivery order" })
     .click();

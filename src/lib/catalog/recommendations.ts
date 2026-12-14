@@ -1,4 +1,5 @@
 import "server-only";
+import { notPrivate } from "../commerce/incognito";
 
 import { Order } from "../commerce/models";
 import { catalog, type CatalogItem } from "./queries";
@@ -13,7 +14,7 @@ export async function recommendationsFor(options: {
   const [all, orders] = await Promise.all([
     catalog(),
     options.customerId
-      ? Order.find({ customerId: options.customerId }).sort({ createdAt: -1 }).limit(20).select("items.variantId")
+      ? Order.find({ customerId: options.customerId, ...notPrivate }).sort({ createdAt: -1 }).limit(20).select("items.variantId")
       : [],
   ]);
   const scores = new Map<string, number>();

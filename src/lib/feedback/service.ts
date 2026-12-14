@@ -53,6 +53,8 @@ export async function pendingFeedbackOrder(customerId: string, now = new Date())
     {
       $match: {
         customerId: new Types.ObjectId(customerId),
+        // an incognito order is never asked about: the sheet names its order number to whoever holds the phone
+        incognito: { $ne: true },
         createdAt: { $gte: new Date(now.getTime() - PROMPT_WINDOW_DAYS * DAY_MS) },
         deliveryStatus: "delivered",
         orderStatus: { $ne: "cancelled" },

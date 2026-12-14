@@ -260,6 +260,7 @@ export default async function Admin({
                 cell: (order) => (
                   <>
                     <Link href={`/admin/orders/${order._id}`}>{order.number}</Link>
+                    {order.incognito && <small className="muted"> · Incognito</small>}
                     {/* on a phone the customer's name rides under the number; the column is left out */}
                     <small className="phone-only">{order.address.name}</small>
                   </>

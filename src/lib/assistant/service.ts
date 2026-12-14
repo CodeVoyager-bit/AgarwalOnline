@@ -1,4 +1,5 @@
 import { connectDB } from "../db/connect";
+import { shopperSees } from "../commerce/incognito";
 import { ServiceArea } from "../db/models";
 import { Order } from "../commerce/models";
 import { deliveryRules } from "../commerce/service";
@@ -75,7 +76,7 @@ async function orderAnswer(userId: string | undefined, locale: Locale): Promise<
   const t = assistantCopy[locale];
   if (!userId) return [{ kind: "sign-in", text: t.orderSignIn }];
   await connectDB();
-  const orders = await Order.find({ customerId: userId })
+  const orders = await Order.find({ customerId: userId, ...shopperSees() })
     .sort({ createdAt: -1 })
     .limit(3)
     .select("number totalPaise orderStatus fulfilmentStatus deliveryStatus paymentMethod paymentStatus codStatus");

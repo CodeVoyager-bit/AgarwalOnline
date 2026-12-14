@@ -166,7 +166,10 @@ export default async function DeliveryOrder({
       <PageHeading
         eyebrow={STEP[o.deliveryStatus]}
         title={o.address.name}
-        lead={`${o.number} · ${o.deliveryDate ? dayLabel(o.deliveryDate) : ""} · ${noBreakTimes(o.deliveryWindow)}`}
+        lead={`${o.number} · ${o.deliveryDate ? dayLabel(o.deliveryDate) : ""} · ${noBreakTimes(o.deliveryWindow)}${
+          // the customer asked for privacy: don't say what is inside
+          o.incognito ? " · Incognito: plain bag, don’t read the items out" : ""
+        }`}
         aside={<StatusPill value={o.deliveryStatus} />}
       />
       <div className="basket-layout">

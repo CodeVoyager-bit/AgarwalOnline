@@ -305,6 +305,15 @@ export default async function ManageOrder({
           </div>
         }
       />
+      {/* the customer asked for privacy (lib/commerce/incognito.ts): staff see the order as usual */}
+      {o.incognito && (
+        <p className="panel muted incognito-note" role="note">
+          <span>
+            <strong>Incognito order.</strong> The customer asked to keep this out of sight: a plain bag, and don’t read the items
+            out at the door. It leaves their order history 3 hours after it ends; you still see it here.
+          </span>
+        </p>
+      )}
       <StatusStrip
         items={[
           { label: "Order", value: o.orderStatus },

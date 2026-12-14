@@ -1,5 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { clearsShopCache } from "../db/shop-cache";
+import { hiddenAtFor, orderEnded } from "./incognito";
 const ref = (name: string) => ({
   type: Schema.Types.ObjectId,
   ref: name,
@@ -218,9 +219,18 @@ const orderSchema = new Schema(
       name: String,
       child: Boolean,
     },
+    // an incognito order (incognito.ts): the shopper asked to keep it out of sight; it leaves their views
+    // at `hiddenAt`, set below the moment it ends. Staff still see it.
+    incognito: Boolean,
+    hiddenAt: Date,
   },
   opts,
 );
+// Every way an order ends (delivered, brought back, cancelled by the shopper, staff or an expired payment)
+// saves the order, so this one place starts the clock of an incognito order.
+orderSchema.pre("save", function () {
+  if (this.incognito && !this.hiddenAt && orderEnded(this)) this.hiddenAt = hiddenAtFor();
+});
 orderSchema.index({ customerId: 1, idempotencyKey: 1 }, { unique: true });
 orderSchema.index(
   { familyId: 1, createdAt: -1 },

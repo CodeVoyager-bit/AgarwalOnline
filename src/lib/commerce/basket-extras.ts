@@ -1,4 +1,5 @@
 import "server-only";
+import { notPrivate } from "./incognito";
 import { connectDB } from "../db/connect";
 import { ServiceArea } from "../db/models";
 import { catalog, type CatalogItem } from "../catalog/queries";
@@ -39,7 +40,7 @@ export async function deliveryArea(customerId: string | undefined): Promise<{ na
 /** Items the shopper ordered in their last few orders that aren't in the basket now. */
 export async function buyAgainFor(customerId: string, lines: BasketLine[]): Promise<CatalogItem[]> {
   await connectDB();
-  const orders = await Order.find({ customerId }).sort({ createdAt: -1 }).limit(3).select("items.variantId");
+  const orders = await Order.find({ customerId, ...notPrivate }).sort({ createdAt: -1 }).limit(3).select("items.variantId");
   const bought = new Set(
     orders.flatMap((order) => order.items.map((item: { variantId: unknown }) => String(item.variantId))),
   );

@@ -451,3 +451,15 @@ Shoppers no longer choose a delivery time: the delivery partner comes as soon as
 - **After ordering:** the order page says "Expected today, as soon as possible" and "On its way to you now". Riders' stops run by day, then the parcel on the way, missed ones, and the oldest order first.
 - **Staff:** Settings has no delivery times or upcoming slots (delivery rules stay), and the "nothing to book" warnings are gone. Old audit entries keep their names.
 - **Policies:** Shipping & Delivery, Terms and Privacy updated (`POLICY_VERSION` 2026-11-29.1), with the home FAQ.
+
+## Incognito orders (December 2026)
+
+For a phone or account other people use. A tick box at checkout, "Incognito order", the way Swiggy's Incognito Mode works (research: Swiggy hides the order from history 3 hours after delivery; Blinkit deletes history outright with no recovery; Amazon archives, still findable; Flipkart, Zepto, DoorDash and Uber Eats have nothing official).
+
+- **Rule** (`lib/commerce/incognito.ts`): the order is placed, packed, tracked and billed like any other and stays open to the shopper while it is on its way. `PRIVATE_ORDER_HOURS` (3) after it ends (delivered, brought back, cancelled) it leaves everything the shopper sees. Hidden is not deleted: bills and tax records must be kept, so staff still see it.
+- **Data:** `Order.incognito` and `Order.hiddenAt`. One `pre("save")` hook on the order schema sets `hiddenAt` the first time a private order has ended, whichever way it ended (every ending saves the document). `shopperSees()` is spread into every query that shows shoppers their own orders (orders list and page, account page, support's order picker, assistant, reorder, the buyer's invoice); `notPrivate` keeps private orders out of Buy again, the basket's reminders and suggestions; the "How did we do?" prompt skips them.
+- **Family:** an incognito order never carries `familyId`, so it is out of Family spend as well.
+- **Messages:** `notify()` looks at the `/account/orders/<id>` link; for an incognito order the title and text are neutral ("There is an update on your order."), the row is `quiet` (pushed to the phone, never listed or counted in the bell) and lives a day.
+- **Shopper:** a note on the order page says what it does and when it leaves the history. **Staff and riders:** an "Incognito order" note on the order page, "· Incognito" in the order list, and "plain bag, don't read the items out" on the rider's stop.
+- **Not covered:** the SMS the shop's delivery code sends, a push already on a lock screen, the browser's own history, the delivery partner seeing the items. Not changed: the policies (the shop keeps the record as before).
+- Tests: `tests/incognito-order.integration.test.ts`, `tests/e2e/incognito.spec.ts`.

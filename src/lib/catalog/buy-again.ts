@@ -1,4 +1,5 @@
 import { Order } from "@/lib/commerce/models";
+import { notPrivate } from "@/lib/commerce/incognito";
 
 /**
  * What a shopper buys again: the products in their last 20 orders that weren't cancelled. The ones in
@@ -6,7 +7,7 @@ import { Order } from "@/lib/commerce/models";
  * `products` is the shop's own list (catalog()), so hidden or deleted products never come back here.
  */
 export async function buyAgain<T extends { variants: { id: string; available: number }[] }>(customerId: string, products: T[]) {
-  const orders = await Order.find({ customerId, orderStatus: { $ne: "cancelled" } })
+  const orders = await Order.find({ customerId, ...notPrivate, orderStatus: { $ne: "cancelled" } })
     .sort({ createdAt: -1 })
     .limit(20)
     .select("items.variantId")

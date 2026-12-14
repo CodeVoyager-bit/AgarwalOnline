@@ -1,4 +1,5 @@
 import { aftercareLabel } from "@/lib/aftercare/transitions";
+import { shopperSees } from "@/lib/commerce/incognito";
 import { ShieldCheck } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeading } from "@/components/page-heading";
@@ -25,7 +26,7 @@ export default async function Complaints({
   const params = await searchParams;
   // the photo notice says how long they're kept: the cleanup job's own setting
   const evidenceDays = getEnv().EVIDENCE_RETENTION_DAYS;
-  const orders = await Order.find({ customerId: user.id })
+  const orders = await Order.find({ customerId: user.id, ...shopperSees() })
     .select("number deliveryStatus")
     .sort({ createdAt: -1 })
     .limit(100);

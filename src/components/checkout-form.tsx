@@ -116,6 +116,17 @@ export function CheckoutForm({
               <small className="muted">Shows under this person in Family spend.</small>
             </label>
           )}
+          {/* Swiggy's Incognito Mode: out of the history on a shared phone or account (lib/commerce/incognito.ts) */}
+          <label className="checkbox-label incognito-choice">
+            <input type="checkbox" name="incognito" />
+            <span>
+              <strong>Incognito order</strong>
+              <small className="muted">
+                Hides this order from your order history 3 hours after it ends. It also stays out of Buy again,
+                suggestions, notifications and Family spend. We keep a record for the bill, as for every order.
+              </small>
+            </span>
+          </label>
         </div>
         <div className="panel">
           <h2>Payment</h2>

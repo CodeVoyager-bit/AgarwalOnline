@@ -1,4 +1,5 @@
 import { codMethodOf } from "@/lib/operations/models";
+import { shopperSees } from "@/lib/commerce/incognito";
 import Image from "next/image";
 import Link from "next/link";
 import { ProviderLine } from "@/components/provider-line";
@@ -6,6 +7,7 @@ import { notFound } from "next/navigation";
 import {
   CheckCircle2,
   Clock3,
+  EyeOff,
   Headphones,
   Package,
   Truck,
@@ -85,7 +87,7 @@ export default async function OrderDetail({
   const user = await requirePage("order:own");
   const { id } = await params;
   if (!objectId.safeParse(id).success) notFound();
-  const o = await Order.findOne({ _id: id, customerId: user.id });
+  const o = await Order.findOne({ _id: id, customerId: user.id, ...shopperSees() });
   if (!o) notFound();
   const payment =
     o.paymentMethod === "razorpay"
@@ -206,6 +208,19 @@ export default async function OrderDetail({
 
       <div className="order-layout">
         <div className="order-main">
+          {/* the reminder Swiggy shows too: what incognito does, and when this order leaves the history */}
+          {o.incognito && (
+            <p className="panel muted incognito-note" role="note">
+              <EyeOff size={16} aria-hidden="true" />
+              <span>
+                <strong>Incognito order.</strong>{" "}
+                {o.hiddenAt
+                  ? `It leaves your order history on ${noBreakTimes(formatIst(o.hiddenAt, SHORT))}.`
+                  : "It leaves your order history 3 hours after it is delivered or cancelled."}{" "}
+                Save the bill now if you will want it later; the shop can still find this order if you ask.
+              </span>
+            </p>
+          )}
           {onItsWay && <PushSettings publicKey={pushPublicKey()} account={user.id} mr={locale === "mr"} prompt />}
           {showFeedback && (
             <OrderFeedbackCard

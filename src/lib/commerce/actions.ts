@@ -172,6 +172,7 @@ export async function checkoutAction(
       promotionCode: (await cookies()).get("ags_promotion")?.value,
       termsVersion: form.get("termsVersion"),
       forId: form.get("forId") ?? undefined,
+      incognito: form.get("incognito") === "on" ? true : undefined,
     });
   } catch (e) {
     return { error: errorMessage(e) };

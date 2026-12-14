@@ -79,7 +79,7 @@ export async function Header({
               offer ? PromotionRedemption.exists({ promotionId: offer._id, customerId: user.id }).then(Boolean) : false,
               // a paused school has nothing to open, so it doesn't count
               representsActiveSchool(user.id, user.roles),
-              Notification.countDocuments({ userId: user.id, readAt: null }),
+              Notification.countDocuments({ userId: user.id, readAt: null, quiet: { $ne: true } }),
             ]),
           30,
         ),

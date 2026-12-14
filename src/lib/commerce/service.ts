@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { shopperSees } from "./incognito";
 import { paymentsEnabled, paymentConfig } from "../payments/provider";
 import mongoose from "mongoose";
 import { z } from "zod";
@@ -103,6 +104,8 @@ export async function checkout(customerId: string, input: unknown) {
       }),
       // who in the family it is for: an adult or child id, "" for everyone, "private" to keep it out
       forId: z.union([objectId, z.literal("private"), z.literal("")]).optional(),
+      // an incognito order (incognito.ts): out of the shopper's history once it ends; never in family spend
+      incognito: z.boolean().optional(),
     })
     .strict()
     .parse(input);
@@ -133,7 +136,7 @@ export async function checkout(customerId: string, input: unknown) {
       customerId,
     }).session(session);
     if (!address) throw Error("Select your delivery address.");
-    const family = await orderFamily(customerId, data.forId, session);
+    const family = await orderFamily(customerId, data.incognito ? "private" : data.forId, session);
     const area = await ServiceArea.findOne({
       _id: address.areaId,
       enabled: true,
@@ -293,6 +296,7 @@ export async function checkout(customerId: string, input: unknown) {
           totalPaise: total,
           paymentMethod: data.method,
           ...family,
+          ...(data.incognito ? { incognito: true } : {}),
           ...(data.method === "razorpay"
             ? { expiresAt: new Date(Date.now() + 15 * 60 * 1000) }
             : {}),
@@ -446,7 +450,7 @@ export async function cancelOrder(customerId: string, idInput: unknown) {
 export async function reorder(customerId: string, orderInput: unknown) {
   const orderId = objectId.parse(orderInput);
   await connectDB();
-  const order = await Order.findOne({ _id: orderId, customerId });
+  const order = await Order.findOne({ _id: orderId, customerId, ...shopperSees() });
   if (!order) throw Error("This order is unavailable.");
   // what they ordered, including anything packing found wasn't there (it may be back now)
   return addLinesToBasket(

@@ -27,6 +27,8 @@ const notificationSchema = new Schema(
     href: String,
     readAt: Date,
     expiresAt: Date,
+    // about an incognito order: only sent to the phone, never listed in the bell (engagement/service.ts)
+    quiet: Boolean,
   },
   { timestamps: true, strict: "throw" },
 );

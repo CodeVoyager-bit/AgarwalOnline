@@ -1,4 +1,5 @@
 import { paymentsEnabled } from "@/lib/payments/provider";
+import { shopperSees } from "@/lib/commerce/incognito";
 import Link from "next/link";
 import {
   ChevronRight,
@@ -53,21 +54,22 @@ export default async function Account({
   const customerOverview = await Promise.all([
           Order.findOne({
             customerId: user.id,
+            ...shopperSees(),
             orderStatus: { $in: ["placed", "confirmed"] },
             // delivered is done for the shopper, even before staff close the order
             deliveryStatus: { $ne: "delivered" },
           })
             .sort({ createdAt: -1 })
             .select("number orderStatus fulfilmentStatus deliveryStatus paymentMethod paymentStatus deliveryDate"),
-          Order.countDocuments({ customerId: user.id }),
+          Order.countDocuments({ customerId: user.id, ...shopperSees() }),
           // what the Saved page shows, from the same catalogue: a product hidden since, or with every pack hidden, doesn't count
           Promise.all([WishlistItem.find({ customerId: user.id }).distinct("productId"), catalog()]).then(([ids, products]) => {
             const saved = new Set(ids.map(String));
             return products.filter((product) => saved.has(product.id)).length;
           }),
-          Notification.countDocuments({ userId: user.id, readAt: null }),
+          Notification.countDocuments({ userId: user.id, readAt: null, quiet: { $ne: true } }),
           // the latest few, so past orders are one tap away from the account page
-          Order.find({ customerId: user.id })
+          Order.find({ customerId: user.id, ...shopperSees() })
             .sort({ createdAt: -1 })
             .limit(5)
             // the bill buttons need who bills each line, as on the Orders page

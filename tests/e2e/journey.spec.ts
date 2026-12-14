@@ -177,7 +177,7 @@ test("whole journey: sign up, shop, pay, pack, deliver, reconcile", async ({ bro
   // no time to pick: checkout says when to expect it
   await expect(page.locator(".delivery-eta")).toContainText(/Expected delivery: (today|tomorrow)/);
   await shot(page, "checkout-populated");
-  await page.getByRole("checkbox").check();
+  await page.getByRole("checkbox", { name: /I confirm this order/ }).check();
   await page.getByRole("button", { name: "Confirm Cash on Delivery order" }).click();
   await expect(page).toHaveURL(/\/account\/orders\/[a-f0-9]+/);
   const orderUrl = page.url();
