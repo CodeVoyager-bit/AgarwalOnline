@@ -19,6 +19,7 @@
     "test": "vitest run",
     "seed": "tsx --env-file=.env scripts/seed.ts",
     "owner:create": "tsx --env-file=.env scripts/create-owner.ts",
+    "reviewer:create": "tsx --env-file=.env scripts/create-reviewer.ts",
     "migrate:roles": "tsx --env-file=.env scripts/migrate-roles.ts",
     "migrate:phone-index": "tsx --env-file=.env scripts/migrate-phone-index.ts",
     "migrate:product-photos": "tsx --env-file=.env scripts/migrate-product-photos.ts",
