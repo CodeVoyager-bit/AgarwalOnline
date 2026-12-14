@@ -33,7 +33,10 @@ ENV NODE_ENV=production \
 # Chromium for bill PDFs (src/lib/documents/pdf.ts): the build this playwright-core expects, with the
 # system libraries it needs. Installed by its own CLI, then the CLI is thrown away.
 COPY --from=deps /app/node_modules/playwright-core /tmp/playwright-core
+# tini as process 1: Next already finishes its requests on SIGTERM, but Chromium's helper processes that
+# outlive a crashed PDF render are handed to process 1, and Node never reaps them (they'd pile up as zombies)
 RUN node /tmp/playwright-core/cli.js install --with-deps --only-shell chromium \
+    && apt-get update && apt-get install -y --no-install-recommends tini \
     && rm -rf /tmp/playwright-core /var/lib/apt/lists/*
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
@@ -47,4 +50,5 @@ USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "server.js"]
