@@ -43,7 +43,7 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 # the trimmed standalone copy of playwright-core misses files it reads at run time (browsers.json): the whole package
 COPY --from=deps /app/node_modules/playwright-core ./node_modules/playwright-core
-COPY --chown=node:node scripts/cron.mjs scripts/migrate-photos-to-disk.mjs ./scripts/
+COPY --chown=node:node scripts/cron.mjs scripts/migrate-photos-to-disk.mjs scripts/scrub-staging.mjs ./scripts/
 # uploaded photos: mount a persistent volume here, or every deploy loses them
 RUN mkdir -p .local/uploads && chown -R node:node .local
 USER node

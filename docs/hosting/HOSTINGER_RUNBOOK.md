@@ -203,15 +203,41 @@ node scripts/migrate-photos-to-disk.mjs --apply   # downloads each one, makes th
 
 ## 6. Backups (before the cutover, not after)
 
-Atlas M0 has no backups today. On the server:
+Atlas M0 has no backups today, and the server has none of its own (Hostinger's weekly backups are off). The
+scripts are in `ops/backup/` and were tried on the server against a throwaway database (14 Dec 2026).
 
-- **Database**: a dump every hour, copied to Cloudflare R2 and kept for 14 days, with one a day kept for 3 months.
-  A root cron job on the server runs `mongodump --archive --gzip` inside the MongoDB container and sends the dump
-  to R2 with `rclone`. R2 encrypts what it stores.
-- **Photos**: the uploads volume copied to R2 every night (`rclone sync`).
-- **A restore is tested once** before cutover. A backup nobody has restored doesn't count.
+- **Database**: `backup-db.sh` every hour. One consistent dump (`mongodump --archive --gzip --oplog`) made inside
+  the MongoDB container with its own password, checked (valid gzip, over 1 KB), kept on the server for 48 hours
+  and copied to Cloudflare R2: every hour's for 14 days, the first of each day for 90. R2 encrypts what it stores.
+- **Photos**: `backup-photos.sh` every night, `rclone copy` of the uploads volume to R2. Copy, not sync: a photo
+  deleted on the server stays in R2.
+- **Restore check**: `restore-check.sh` restores the newest dump into a scratch database (`restore_check`),
+  compares every collection's count with the live one and drops the copy. Once before cutover, then monthly.
+  A backup nobody has restored doesn't count.
 - **Uptime**: an outside monitor (UptimeRobot or Better Stack, free) calls `https://agarwalonline.in/api/health`
-  every minute and emails or phones the owner.
+  every minute and emails or phones the owner. A second, "heartbeat" check takes `HEARTBEAT_URL` from the
+  backup script and alerts when an hourly backup fails or stops arriving.
+
+Setting up, once. From a computer with this repository: `scp -r ops root@<server>:/opt/agarwal/` (after
+`ssh root@<server> mkdir -p /opt/agarwal`), and again whenever the scripts change. Then on the server (root):
+
+```bash
+apt-get install -y rclone
+rclone config                     # a remote named r2: type s3, provider Cloudflare, an R2 key for one bucket
+cp /opt/agarwal/ops/backup/agarwal-backup.env.example /etc/agarwal-backup.env && chmod 600 /etc/agarwal-backup.env
+nano /etc/agarwal-backup.env      # the mongodb-… container, the …-uploads volume, r2:<bucket>, the heartbeat URL
+/opt/agarwal/ops/backup/backup-db.sh && /opt/agarwal/ops/backup/restore-check.sh
+crontab -e                        # add the two lines below
+```
+
+```
+0 * * * *   /opt/agarwal/ops/backup/backup-db.sh     >/dev/null 2>&1
+30 21 * * * /opt/agarwal/ops/backup/backup-photos.sh >/dev/null 2>&1
+```
+
+The scripts write `agarwal-backup` lines to the system log (`journalctl -t agarwal-backup`). Also switch on
+Hostinger's own weekly backups (hPanel → VPS → Backups) and take a snapshot before cutover: they cover the
+server itself, Coolify and its settings, which the dumps don't.
 
 ## 7. Rehearsal on staging.agarwalonline.in
 
@@ -220,6 +246,12 @@ Atlas M0 has no backups today. On the server:
 3. Click through on a phone: home, categories, search, a product's photos, basket, sign-in, a test order (cancel
    it: the cutover copy wipes it anyway), the staff pages, a bill PDF, uploading a product photo, Settings.
 4. Backups running, and one restored into a scratch database and checked.
+5. When the rehearsal is done, take the customers out of staging's copy: in the staging app's Terminal,
+   `node scripts/scrub-staging.mjs` (counts only), then `node scripts/scrub-staging.mjs --apply`. Customers become
+   "Shopper …" with no phone, email or sign-in; every push subscription, session and notification goes; staff,
+   products and orders' totals stay. It refuses to run unless `APP_ORIGIN` is `staging.…` and the database is not
+   Atlas. Staging also keeps no live mail, push or Google keys: leave `SMTP_*`, `VAPID_*`, `GOOGLE_*` and
+   `GA_MEASUREMENT_ID` out of its variables, so nothing it does can reach a real person.
 
 ## 8. Cutover night (late, when nobody orders; the shop is closed for about ten minutes)
 
