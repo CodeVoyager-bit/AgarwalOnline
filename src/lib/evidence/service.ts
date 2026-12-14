@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { photoType } from "./image-type";
 import { hasPermission, type Role } from "../auth/permissions";
 import { z } from "zod";
 import { connectDB } from "../db/connect";
@@ -98,6 +99,8 @@ export async function storeEvidence(
   }
 
   const bytes = Buffer.from(await input.file.arrayBuffer());
+  // the type the browser sent is only a claim: the file's own first bytes must say the same
+  if (photoType(bytes) !== input.file.type) throw Error("Use a JPG, PNG or WebP photograph.");
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const key = `${Date.now()}-${randomUUID()}.${extension}`;
   let storageKey = key;

@@ -58,6 +58,20 @@ describe.skipIf(!uri)("Product photos", () => {
     await mongoose.disconnect();
   });
 
+  it("refuses a file that only calls itself a photo", async () => {
+    const before = await Product.findById(productId).select("images");
+    for (const [bytes, type] of [
+      ["<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>", "image/png"],
+      ["<html><body>hi</body></html>", "image/jpeg"],
+      // a real PNG sent as a JPEG: the two must agree
+      [png, "image/jpeg"],
+    ] as const)
+      await expect(
+        storeEvidence(admin, { file: new File([bytes], "photo.png", { type }), purpose: "product", productId }),
+      ).rejects.toThrow("Use a JPG, PNG or WebP photograph.");
+    expect((await Product.findById(productId).select("images")).images).toEqual(before.images);
+  });
+
   it("never gives a product photo an expiry date, and shows it to signed-out shoppers", async () => {
     const photo = await storeEvidence(admin, {
       file: new File([png], "notebook.png", { type: "image/png" }),
