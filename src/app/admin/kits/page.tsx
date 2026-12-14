@@ -18,6 +18,7 @@ import { kitAction } from "@/lib/family/staff-actions";
 import { ShoppingList } from "@/lib/lists/models";
 import { describeGroups } from "@/lib/lists/service";
 import { formatPrice } from "@/lib/display";
+import { escapeRegex } from "@/lib/escape-regex";
 export const metadata = { title: "School kits", robots: { index: false } };
 
 type Kit = {
@@ -88,7 +89,7 @@ export default async function KitsPage({
   const { q = "", year = "", status = "", edit } = await searchParams;
   await connectDB();
   const filter: Record<string, unknown> = {};
-  if (q.trim()) filter.school = { $regex: q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+  if (q.trim()) filter.school = { $regex: escapeRegex(q.trim()), $options: "i" };
   if (/^\d{4}-\d{2}$/.test(year)) filter.year = year;
   if (status === "draft" || status === "published") filter.status = status;
   const [kits, years, schools, boards]: [Kit[], string[], string[], Board[]] = await Promise.all([

@@ -1,3 +1,4 @@
+import { escapeRegex } from "@/lib/escape-regex";
 export function normalizeSearch(value: string) {
   return value
     .normalize("NFKC")
@@ -37,7 +38,6 @@ export function singular(word: string) {
   if (word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
   return word;
 }
-const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
  * One list of alternatives per word of the query: the word, its singular and any synonym
  * group it belongs to. A product matches when every word matches one of its alternatives,
@@ -65,7 +65,7 @@ export function wordPattern(alternatives: string[]) {
  * missing ("notbook"), one wrong ("notebock") or one extra ("noteebook") in words of 4+ letters.
  */
 export function fuzzyPattern(word: string) {
-  if (!/^[a-z]{4,}$/.test(word)) return escape(word);
+  if (!/^[a-z]{4,}$/.test(word)) return escapeRegex(word);
   const letters = [...word];
   const variants = new Set([letters.map(escape).join(".?")]);
   letters.forEach((_, index) => {

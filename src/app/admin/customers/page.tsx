@@ -8,11 +8,9 @@ import { User } from "@/lib/db/models";
 import { Address, Order } from "@/lib/commerce/models";
 import { PageHeading } from "@/components/page-heading";
 import { FilterBar } from "@/components/filter-bar";
+import { escapeRegex } from "@/lib/escape-regex";
 export const metadata = { title: "Customers", robots: { index: false } };
 
-function safeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 export default async function CustomersPage({
   searchParams,
@@ -27,8 +25,8 @@ export default async function CustomersPage({
     ...(term
       ? {
           $or: [
-            { name: new RegExp(safeRegex(term), "i") },
-            { phone: new RegExp(safeRegex(term)) },
+            { name: new RegExp(escapeRegex(term), "i") },
+            { phone: new RegExp(escapeRegex(term)) },
           ],
         }
       : {}),

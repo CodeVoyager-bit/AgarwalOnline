@@ -4,6 +4,7 @@ import { Order } from "../commerce/models";
 import { objectId } from "../commerce/service";
 import { assertPermission, type Role } from "../auth/permissions";
 import { ProductReview } from "./models";
+import { escapeRegex } from "@/lib/escape-regex";
 
 /**
  * Saves a customer's review of a product they received. A first review goes live; editing one
@@ -43,7 +44,6 @@ export async function saveReview(
 }
 
 const PAGE_SIZE = 20;
-const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export type OwnerReview = {
   id: string;

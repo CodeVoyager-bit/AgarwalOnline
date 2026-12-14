@@ -10,6 +10,7 @@ import { FilterBar } from "@/components/filter-bar";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { When } from "@/components/when";
+import { escapeRegex } from "@/lib/escape-regex";
 export const metadata = { title: "Audit trail", robots: { index: false } };
 
 const ROLE_NAMES: Record<string, string> = {
@@ -20,9 +21,6 @@ const ROLE_NAMES: Record<string, string> = {
   customer: "Customer",
 };
 
-function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);

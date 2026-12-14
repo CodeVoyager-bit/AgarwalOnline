@@ -21,6 +21,7 @@ import {
   SKIP_KEEP_DAYS,
   type FeedbackTag,
 } from "./rules";
+import { escapeRegex } from "@/lib/escape-regex";
 
 const DUPLICATE = 11000;
 const PAGE_SIZE = 20;
@@ -333,7 +334,6 @@ async function cardsFor(docs: FeedbackDoc[]): Promise<FeedbackCard[]> {
   });
 }
 
-const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * The owner's reading list, 20 to a page: low ratings nobody has read first, then the other

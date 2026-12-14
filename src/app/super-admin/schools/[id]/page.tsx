@@ -19,6 +19,7 @@ import { When } from "@/components/when";
 import { ShareLink } from "@/components/share-link";
 import { RecordHistory } from "@/components/record-history";
 import { SchoolFields } from "@/components/school-fields";
+import { escapeRegex } from "@/lib/escape-regex";
 export const metadata = { title: "School", robots: { index: false } };
 
 /** Phone-only accounts have a stand-in email like 9000000001@phone.ags.invalid. */
@@ -39,7 +40,7 @@ export default async function SchoolPage({
   if (!school) notFound();
   const { find } = await searchParams;
   const term = find?.trim().slice(0, 60);
-  const pattern = term ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null;
+  const pattern = term ? new RegExp(escapeRegex(term), "i") : null;
   const [members, requests, quoteCount] = await Promise.all([
     SchoolMember.find({ schoolId: id }).sort({ createdAt: 1 }),
     SchoolAccessRequest.find({ schoolId: id, state: "pending" }).sort({ createdAt: 1 }),

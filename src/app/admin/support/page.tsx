@@ -10,6 +10,7 @@ import { requirePage } from "@/lib/auth/session";
 import { chatIdentity, scope, unreadCounts } from "@/lib/chat/service";
 import { ChatConversation } from "@/lib/chat/models";
 import { CHAT_VIEWS, chatStatusLabel, type ChatView } from "@/lib/chat/labels";
+import { escapeRegex } from "@/lib/escape-regex";
 export const metadata = { title: "Support chats", robots: { index: false } };
 
 export default async function SupportQueue({
@@ -25,7 +26,7 @@ export default async function SupportQueue({
   const conversations = await ChatConversation.find({
     ...scope(user),
     ...(view ? { status: { $in: [...CHAT_VIEWS[view].statuses] } } : {}),
-    ...(term ? { title: new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") } : {}),
+    ...(term ? { title: new RegExp(escapeRegex(term), "i") } : {}),
   })
     .sort({ updatedAt: -1 })
     .limit(100);

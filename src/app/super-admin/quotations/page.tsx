@@ -10,6 +10,7 @@ import { FilterBar } from "@/components/filter-bar";
 import { PageHeading } from "@/components/page-heading";
 import { StatusPill } from "@/components/status-pill";
 import { When } from "@/components/when";
+import { escapeRegex } from "@/lib/escape-regex";
 export const metadata = { title: "Quotations", robots: { index: false } };
 
 const VIEWS: Record<string, { label: string; statuses: string[] }> = {
@@ -31,7 +32,7 @@ export default async function QuotationsPage({
   const schoolId = objectId.safeParse(params.school).success ? params.school : undefined;
   const q = params.q?.trim().slice(0, 60);
   const schools = await School.find({}).select("name").sort({ name: 1 }).limit(500);
-  const pattern = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null;
+  const pattern = q ? new RegExp(escapeRegex(q), "i") : null;
   const matchingSchools = pattern ? schools.filter((school) => pattern.test(school.name)).map((school) => school._id) : [];
   const filter: Record<string, unknown> = {
     ...(VIEWS[view].statuses.length ? { status: { $in: VIEWS[view].statuses } } : {}),

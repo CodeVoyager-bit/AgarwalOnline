@@ -7,6 +7,7 @@ import { lowStockEmail } from "../email/templates";
 import { emailLook } from "../email/look";
 import { log } from "../logger";
 import { xlsx, xlsxName, type Cell } from "../xlsx";
+import { istDate } from "../commerce/delivery";
 
 /** Packs without their own alert level count as running low below this many. */
 export const DEFAULT_ALERT_BELOW = 10;
@@ -103,7 +104,6 @@ export async function saveReportHour(hour: number | null) {
 /** "9 PM", "12 AM": how the settings and messages show a report hour. */
 export const hourLabel = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
 
-const istDay = (now: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(now);
 const istHour = (now: Date) =>
   Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(now));
 
@@ -114,7 +114,7 @@ const istHour = (now: Date) =>
  */
 export async function sendLowStockReport({ now = new Date(), force = false } = {}) {
   const settings = await reportSettings();
-  const today = istDay(now);
+  const today = istDate(now);
   if (!force && (settings.hour === null || istHour(now) < settings.hour || settings.lastSent === today))
     return { sent: 0, low: null as number | null };
   const rows = await lowStockRows({ withCost: true });

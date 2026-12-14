@@ -6,12 +6,12 @@ import { notDeleted } from "@/lib/catalog/deleted";
 import { fuzzyPattern, searchWords, wordPattern } from "@/lib/catalog/search";
 import { formatPrice, orderStage } from "@/lib/display";
 import { productImages } from "@/lib/catalog/images";
+import { escapeRegex } from "@/lib/escape-regex";
 
 export type RecordKind = "product" | "order" | "customer";
 export type RecordHit = { id: string; kind: RecordKind; title: string; hint: string; href: string; image?: string };
 
 const PER_KIND = 6;
-const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const STATUS: Record<string, string> = {
   published: "Live in the shop",
   pending: "Waiting for approval",
@@ -28,7 +28,7 @@ async function products(raw: string): Promise<RecordHit[]> {
     ...notDeleted,
     $and: words.map((alternatives) => ({ $or: fields.map((field) => ({ [field]: { $regex: pattern(alternatives), $options: "i" } })) })),
   });
-  const bySku = await ProductVariant.find({ ...notDeleted, sku: { $regex: escape(raw), $options: "i" } })
+  const bySku = await ProductVariant.find({ ...notDeleted, sku: { $regex: escapeRegex(raw), $options: "i" } })
     .select("productId")
     .limit(PER_KIND)
     .lean<{ productId: unknown }[]>();
@@ -61,7 +61,7 @@ async function products(raw: string): Promise<RecordHit[]> {
 async function orders(raw: string): Promise<RecordHit[]> {
   const digits = raw.replace(/^\+91[\s-]*/, "").replace(/[\s-]/g, "");
   const term = /^\d{4,10}$/.test(digits) ? digits : raw;
-  const pattern = { $regex: escape(term), $options: "i" };
+  const pattern = { $regex: escapeRegex(term), $options: "i" };
   const rows = await Order.find({ $or: [{ number: pattern }, { "address.name": pattern }, { "address.phone": pattern }] })
     .select("number address.name totalPaise createdAt orderStatus fulfilmentStatus deliveryStatus paymentMethod paymentStatus codStatus")
     .sort({ createdAt: -1 })
@@ -93,7 +93,7 @@ async function orders(raw: string): Promise<RecordHit[]> {
 async function customers(raw: string): Promise<RecordHit[]> {
   const digits = raw.replace(/^\+91[\s-]*/, "").replace(/[\s-]/g, "");
   const term = /^\d{4,10}$/.test(digits) ? digits : raw;
-  const pattern = { $regex: escape(term), $options: "i" };
+  const pattern = { $regex: escapeRegex(term), $options: "i" };
   const rows = await User.find({ roles: "customer", $or: [{ name: pattern }, { phone: pattern }, { email: pattern }] })
     .select("name phone email")
     .sort({ createdAt: -1 })

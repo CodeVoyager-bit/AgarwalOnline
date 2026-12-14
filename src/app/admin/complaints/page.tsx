@@ -14,6 +14,7 @@ import { Order } from "@/lib/commerce/models";
 import { ActionForm } from "@/components/action-form";
 import { aftercareAction } from "@/lib/aftercare/actions";
 import { UploadedEvidence } from "@/lib/evidence/models";
+import { escapeRegex } from "@/lib/escape-regex";
 export const metadata = { title: "Complaints & returns", robots: { index: false } };
 
 /** The staff words for a complaint's state; shoppers see "Sent to store" for a new one. */
@@ -34,7 +35,7 @@ export default async function Complaints({ searchParams }: { searchParams: Promi
   const term = params.q?.trim().slice(0, 40);
   // the order number is the one thing people have in hand when a customer rings about a complaint
   const matching = term
-    ? await Order.find({ number: new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") })
+    ? await Order.find({ number: new RegExp(escapeRegex(term), "i") })
         .select("_id")
         .limit(200)
     : null;

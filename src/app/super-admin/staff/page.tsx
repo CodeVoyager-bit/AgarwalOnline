@@ -26,6 +26,7 @@ import { User } from "@/lib/db/models";
 import { staffAction } from "@/lib/staff/actions";
 import { PhoneInput } from "@/components/phone-input";
 import { AddToTeam, type RoleChoice } from "./add-to-team";
+import { escapeRegex } from "@/lib/escape-regex";
 export const metadata = { title: "Staff & roles", robots: { index: false } };
 
 const labels: Record<string, string> = {
@@ -117,7 +118,7 @@ export default async function StaffManagement({
   const { edit, find, added } = await searchParams;
   const term = find?.trim().slice(0, 60);
   const pattern = term
-    ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")
+    ? new RegExp(escapeRegex(term), "i")
     : null;
   const [staff, candidates] = await Promise.all([
     User.find({ roles: { $in: staffRoles } })

@@ -7,7 +7,7 @@ import { Order } from "@/lib/commerce/models";
 import { InventoryItem } from "@/lib/db/models";
 import { CODCollection } from "@/lib/operations/models";
 import { dayLabel } from "@/lib/commerce/slots";
-import { ASAP_WINDOW } from "@/lib/commerce/delivery";
+import { ASAP_WINDOW, istDate } from "@/lib/commerce/delivery";
 import { ChevronDown, CircleCheck, Inbox, Plus } from "lucide-react";
 import { formatIst, formatPrice, methodLabel, noBreakTimes } from "@/lib/display";
 import { PageHeading } from "@/components/page-heading";
@@ -19,6 +19,7 @@ import { StatusPill } from "@/components/status-pill";
 import { FILTERS, OWNER_FILTERS, type OrderFilter as Filter } from "@/lib/admin/order-filters";
 import { loadQueues } from "@/lib/admin/work-queues";
 import { LOW_STOCK } from "@/lib/inventory/low-stock";
+import { escapeRegex } from "@/lib/escape-regex";
 export const metadata = { title: "Overview & orders", robots: { index: false } };
 
 /** "waiting 3 h": how long the oldest item in a queue has been there. */
@@ -50,8 +51,7 @@ async function takings(from: Date, to: Date) {
 
 const IST = "Asia/Kolkata";
 function startOfTodayIST(now: Date) {
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: IST }).format(now);
-  return new Date(`${day}T00:00:00+05:30`);
+  return new Date(`${istDate(now)}T00:00:00+05:30`);
 }
 function greeting(now: Date) {
   const hour = Number(
@@ -75,7 +75,7 @@ export default async function Admin({
   const term = q?.trim().slice(0, 60);
   // order number, customer name or phone
   const search = term
-    ? { $or: ["number", "address.name", "address.phone"].map((field) => ({ [field]: new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") })) }
+    ? { $or: ["number", "address.name", "address.phone"].map((field) => ({ [field]: new RegExp(escapeRegex(term), "i") })) }
     : {};
   const orderHref = (step: Filter | null) => {
     const query = new URLSearchParams({ ...(step ? { status: step } : {}), ...(term ? { q: term } : {}) }).toString();

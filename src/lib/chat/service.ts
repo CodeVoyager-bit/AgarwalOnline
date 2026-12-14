@@ -9,6 +9,7 @@ import { objectId } from "../commerce/service";
 import { ChatConversation, ChatMessage, ChatReceipt } from "./models";
 import { rateLimit } from "../auth/rate-limit";
 import { notify } from "../engagement/service";
+import { escapeRegex } from "@/lib/escape-regex";
 export type ChatIdentity = { id: string; name: string; roles: Role[] };
 /** Staff are customers too, so the side they act on is decided by the conversation, not the account. */
 const actsAsCustomer = (user: ChatIdentity, c: { customerId: unknown }) =>
@@ -190,7 +191,7 @@ export async function syncConversation(user: ChatIdentity, input: unknown) {
   };
   if (data.q)
     filter.body = {
-      $regex: data.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      $regex: escapeRegex(data.q),
       $options: "i",
     };
   const messages = await ChatMessage.find(filter)
