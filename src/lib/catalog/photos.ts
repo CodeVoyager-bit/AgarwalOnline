@@ -43,3 +43,20 @@ export function orderedPhotos(product: { image?: string | null; images?: readonl
 export function photoFields(images: readonly string[]) {
   return images.length ? { images: [...images], image: images[0] } : { images: [] as string[], image: undefined };
 }
+
+/** A product's videos come after its photos, never as the cover. Kept on the shop's own server only (src/lib/catalog/videos.ts). */
+export const MAX_VIDEOS = 3;
+export type ProductVideo = { src: string; poster: string };
+export type GalleryItem = { kind: "photo"; src: string } | ({ kind: "video" } & ProductVideo) | { kind: "none" };
+
+/**
+ * What a product page's gallery shows, in order: the photos (the cover first), then the videos. A product
+ * never opens on a video (the owner, 2026-12-14): with videos but no photo, the placeholder comes first.
+ */
+export function galleryItems(photos: readonly string[], videos: readonly ProductVideo[] = []): GalleryItem[] {
+  const items: GalleryItem[] = [
+    ...photos.map((src) => ({ kind: "photo" as const, src })),
+    ...videos.map((video) => ({ kind: "video" as const, src: video.src, poster: video.poster })),
+  ];
+  return items[0]?.kind === "video" ? [{ kind: "none" }, ...items] : items;
+}

@@ -136,6 +136,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <div className="product-detail">
         <ProductGallery
           images={photos}
+          videos={p.videos}
           name={p.name.en}
           category={p.categorySlug}
           mr={mr}

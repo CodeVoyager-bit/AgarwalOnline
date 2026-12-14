@@ -1,4 +1,5 @@
 import { cache } from "react";
+import type { ProductVideo } from "./photos";
 import { connectDB } from "../db/connect";
 import {
   Product,
@@ -25,6 +26,8 @@ export type CatalogItem = {
   brand: string;
   image?: string;
   images: string[];
+  /** Short videos shown after the photos (src/lib/catalog/videos.ts). */
+  videos?: ProductVideo[];
   highlights: { en: string; mr: string }[];
   dietaryTags: string[];
   specifications: {
@@ -247,6 +250,7 @@ function shelfItems(shelf: Shelf, forSchools: boolean): BrowseItem[] {
       brand: p.brand ?? "",
       image: p.image,
       images: p.images ?? [],
+      videos: (p.videos ?? []).map((video: ProductVideo) => ({ src: video.src, poster: video.poster })),
       highlights: p.highlights ?? [],
       dietaryTags: p.dietaryTags ?? [],
       specifications: p.specifications ?? [],

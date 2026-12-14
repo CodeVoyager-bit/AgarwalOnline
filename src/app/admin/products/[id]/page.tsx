@@ -13,7 +13,9 @@ import { PageHeading } from "@/components/page-heading";
 import { RecordHistory } from "@/components/record-history";
 import { StatusPill } from "@/components/status-pill";
 import { ProductPhotos } from "@/components/product-photos";
-import { orderedPhotos } from "@/lib/catalog/photos";
+import { MAX_VIDEOS, orderedPhotos, type ProductVideo } from "@/lib/catalog/photos";
+import { MAX_VIDEO_MB, videosOnServer } from "@/lib/catalog/videos";
+import { ProductVideos } from "@/components/product-videos";
 import { ApprovalRequest } from "@/lib/governance/models";
 import { hasPermission } from "@/lib/auth/permissions";
 import { isShopperVisible } from "@/lib/catalog/visibility";
@@ -293,6 +295,21 @@ export default async function EditProduct({
               name={product.name.en}
             />
           </div>
+          {/* only where videos are kept on the shop's own server (src/lib/catalog/videos.ts) */}
+          {videosOnServer() && (
+            <div className="panel" id="videos">
+              <h2>Videos</h2>
+              <p className="muted">Shown after the photos on the product page. A video is never the cover.</p>
+              <ProductVideos
+                productId={id}
+                videos={(product.videos ?? []).map((video: ProductVideo) => ({ src: video.src, poster: video.poster }))}
+                hasPhoto={photos.length > 0}
+                name={product.name.en}
+                max={MAX_VIDEOS}
+                maxMb={MAX_VIDEO_MB}
+              />
+            </div>
+          )}
           <div className="panel">
             <h2>Packs and prices</h2>
             {packs.length ? (

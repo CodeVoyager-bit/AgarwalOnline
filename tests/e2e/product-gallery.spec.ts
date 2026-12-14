@@ -1,5 +1,5 @@
 // A product page's photos, at desktop and phone width: the full-screen viewer that browses and zooms,
-// the magnifier under a mouse, and a finger's swipe between photos.
+// nothing zooming under a mouse until it clicks, and a finger's swipe between photos.
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -90,21 +90,23 @@ test("a tap opens the photos full screen: arrows, keys and thumbnails browse, a 
   await expect(gallery.getByRole("button", { name: "Enlarge photo (2 of 3)" })).toBeFocused();
 });
 
-test("a mouse over the photo magnifies the spot under it", async ({ page }) => {
+test("a mouse over the photo zooms nothing: only a click opens it", async ({ page }) => {
   test.skip(test.info().project.name === "mobile", "a phone has no mouse");
   const gallery = await open(page);
   const art = gallery.locator(".product-art.large");
-  await expect(gallery.locator(".gallery-lens")).toHaveCount(0);
+  const photo = art.locator("img");
   const box = (await art.boundingBox())!;
+  // the owner found a magnifier that followed the mouse annoying (2026-12-14)
   await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.25);
-  const lens = gallery.locator(".gallery-lens");
-  await expect(lens).toHaveCSS("opacity", "1");
-  await expect(lens).toHaveCSS("background-position", /^25% 25%$/);
-  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.5);
-  await expect(lens).toHaveCSS("background-position", /^75% 50%$/);
-  await shot(page, "magnifier");
-  await page.mouse.move(2, 2);
-  await expect(lens).toHaveCSS("opacity", "0");
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.6);
+  await page.waitForTimeout(400);
+  await expect(photo).toHaveCSS("transform", "none");
+  // one photo in the box, nothing laid over it to magnify
+  await expect(art.locator("img")).toHaveCount(1);
+  expect(await art.evaluate((box) => [...box.children].filter((child) => getComputedStyle(child).backgroundImage !== "none").length)).toBe(0);
+  await expect(page.locator("dialog.photo-viewer")).toHaveCount(0);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator("dialog.photo-viewer")).toBeVisible();
 });
 
 test("a swipe across the photo shows the next one, and isn't a tap", async ({ page }) => {

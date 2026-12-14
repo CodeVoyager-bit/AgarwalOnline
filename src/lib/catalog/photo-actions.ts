@@ -7,6 +7,7 @@ import { storeEvidence } from "../evidence/service";
 import { plainMessage } from "../form-errors";
 import { log } from "../logger";
 import { saveProductPhotos } from "./manage";
+import { removeProductVideo } from "./videos";
 
 /** What an upload gives back to the Photos panel: the photo's address, or why it didn't go. */
 export type PhotoUploadState = { url?: string; error?: string };
@@ -16,7 +17,7 @@ function message(error: unknown, fallback: string) {
   const text = error instanceof Error ? error.message : "";
   if (text === "UNAUTHENTICATED") return "Please sign in again to continue.";
   if (text === "FORBIDDEN") return "Your account can’t change product photos.";
-  if (/^(Choose|Photographs|Use a|Image storage|Product|A product can have)/.test(text)) return text;
+  if (/^(Choose|Photographs|Use a|Image storage|Product|A product can have|That video)/.test(text)) return text;
   log("error", "catalog.photo-error", { error });
   return fallback;
 }
@@ -54,5 +55,18 @@ export async function saveProductPhotosAction(_state: MutationState, form: FormD
     return { success: "Photos saved." };
   } catch (error) {
     return { error: message(error, "Unable to save the photos. Please try again.") };
+  }
+}
+
+/** The Videos panel's Remove: the video leaves the product at once, and its files the server. */
+export async function removeProductVideoAction(_state: MutationState, form: FormData): Promise<MutationState> {
+  try {
+    const user = await requirePermission("catalog:write");
+    const productId = String(form.get("productId") ?? "");
+    await removeProductVideo(user.id, { productId, src: form.get("src") });
+    refresh(productId);
+    return { success: "Video removed." };
+  } catch (error) {
+    return { error: message(error, "Unable to remove the video. Please try again.") };
   }
 }

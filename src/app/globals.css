@@ -1208,13 +1208,19 @@ tbody tr:hover { background: var(--canvas); }
 .gallery-badge { position: absolute; bottom: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 10px; border-radius: var(--r-pill); background: rgba(15, 23, 42, 0.62); background: color-mix(in oklab, var(--ink) 62%, transparent); color: var(--paper); font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
 .gallery-badge.count { left: 10px; }
 .gallery-badge.zoom { right: 10px; padding: 0 8px; }
-.gallery-lens { display: none; }
-/* a mouse over the photo magnifies the spot under it (set on the box as --zx and --zy by product-gallery.tsx) */
-@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
-  .gallery-lens { display: block; position: absolute; inset: 0; background-color: var(--paper); background-repeat: no-repeat; background-size: 230% auto; background-position: var(--zx, 50%) var(--zy, 50%); opacity: 0; transition: opacity 0.15s; pointer-events: none; }
-  .product-art.large:hover .gallery-lens { opacity: 1; }
-  .product-art.large:hover .gallery-badge { opacity: 0; }
-}
+
+/* a video's thumbnail is its preview picture with a play mark: the gallery, the viewer and the staff Videos panel */
+.thumb-play { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; margin: auto; border-radius: var(--r-pill); background: rgba(15, 23, 42, 0.62); background: color-mix(in oklab, var(--ink) 62%, transparent); color: var(--paper); pointer-events: none; }
+/* a product with videos but no photo opens on its placeholder (galleryItems), which gets a thumbnail too */
+.gallery-thumbs button.is-quiet { display: grid; place-items: center; }
+.gallery-thumbs button.is-quiet .aisle-icon, .viewer-thumbs .aisle-icon { width: 50%; height: 50%; margin: auto; color: var(--brand); opacity: 0.6; }
+/* a video plays in the photo's box, on dark like a player, with its own controls */
+.product-art.large.is-video { background: var(--ink); }
+.product-video, .viewer-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.product-video { background: var(--ink); }
+.product-videos { display: grid; gap: 14px; margin-top: 6px; }
+.product-videos-remove { display: grid; }
+.product-videos-remove .secondary-button { width: 100%; }
 
 /* ---------- Photo viewer: a product's photos full screen, to browse and zoom ---------- */
 .photo-viewer { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--ink); color: var(--paper); }

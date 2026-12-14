@@ -114,6 +114,8 @@ const productSchema = new Schema(
     aliases: [String],
     image: String,
     images: [String],
+    /** Short videos shown after the photos (src/lib/catalog/videos.ts); a video is never the cover. */
+    videos: [{ src: { type: String, required: true }, poster: { type: String, required: true }, _id: false }],
     highlights: [localized],
     dietaryTags: [String],
     specifications: [

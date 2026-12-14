@@ -58,6 +58,7 @@ export default async function SchoolProduct({
       <div className="product-detail">
         <ProductGallery
           images={[...p.images, ...(image && !p.images.includes(image) ? [image] : [])]}
+          videos={p.videos}
           name={p.name.en}
           category={p.categorySlug}
         />

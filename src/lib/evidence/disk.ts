@@ -61,3 +61,38 @@ export async function removeFromDisk(storageKey: string) {
     ),
   );
 }
+
+/** A stored video, `<ms>-<uuid>.<mp4|webm|mov>`: kept as uploaded and served whole or in ranges by /media/<name>. */
+export const VIDEO_NAME = /^\d{10,16}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp4|webm|mov)$/;
+/** The videos an upload may be, by type, with the extension each is stored under. */
+export const VIDEO_TYPES = new Map([
+  ["video/mp4", "mp4"],
+  ["video/webm", "webm"],
+  ["video/quicktime", "mov"],
+]);
+/** A .mov from a phone holds the same H.264 an .mp4 does, and browsers other than Safari only play it labelled as one. */
+export const videoMime = (name: string) => (name.endsWith(".webm") ? "video/webm" : "video/mp4");
+export const videoPath = (name: string) => path.join(UPLOADS, path.basename(name));
+
+export async function saveVideoToDisk(name: string, bytes: Buffer) {
+  await mkdir(UPLOADS, { recursive: true });
+  await writeFile(videoPath(name), bytes, { flag: "wx" });
+}
+
+/**
+ * The bytes a `Range: bytes=…` header asks for: null for the whole file (no header, or one this doesn't
+ * read, such as several ranges), "unsatisfiable" when it starts past the end. Phones fetch videos in ranges,
+ * and Safari plays nothing from a server that can't send them.
+ */
+export function byteRange(header: string | null, size: number): { start: number; end: number } | null | "unsatisfiable" {
+  const match = /^bytes=(\d*)-(\d*)$/.exec((header ?? "").trim());
+  if (!match || (!match[1] && !match[2])) return null;
+  if (!match[1]) {
+    // the last N bytes
+    const last = Number(match[2]);
+    return last > 0 && size > 0 ? { start: Math.max(0, size - last), end: size - 1 } : "unsatisfiable";
+  }
+  const start = Number(match[1]);
+  const end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  return start >= size || start > end ? "unsatisfiable" : { start, end };
+}

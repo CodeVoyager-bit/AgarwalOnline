@@ -10,7 +10,8 @@ const evidenceSchema = new Schema(
       type: String,
       // "product-draft": chosen on Add product before the product exists; it becomes "product" once the product is made
       // "team": the developer's photo on the footer card and /p/team, public like product photos
-      enum: ["complaint", "packing", "delivery", "failed-delivery", "product", "product-draft", "team"],
+      // "product-video": a product's video, kept as uploaded and served from /media (src/lib/catalog/videos.ts)
+      enum: ["complaint", "packing", "delivery", "failed-delivery", "product", "product-draft", "team", "product-video"],
       required: true,
     },
     provider: { type: String, enum: ["local", "cloudinary"], required: true },
