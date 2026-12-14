@@ -7,7 +7,17 @@ const config: NextConfig = {
   allowedDevOrigins: process.env.DEV_LAN === "true" ? ["192.168.*.*", "10.*.*.*", "172.*.*.*"] : undefined,
   distDir: process.env.NEXT_TEST_BUILD === "true" ? ".next-e2e" : ".next",
   // photos are resized by the services that host them (src/lib/image-loader.ts), not by a paid image service
-  images: { loader: "custom", loaderFile: "./src/lib/image-loader.ts" },
+  // Four widths instead of Next's fifteen. Cloudinary counts every new width × format as a transformation
+  // on the free plan's 25 credits (68% of them in Nov–Dec 2026 went on resizes): 320 covers thumbnails
+  // up to 120px on a 2.6× phone, 640 the product cards, 1280 the product photo at full width on phones
+  // up to 430px at 3× (1080 falls just short of most phones, so they'd fetch the next one up), and 1600
+  // the zoom viewer, which is also as big as an upload gets (MAX_EDGE in components/photo-input.tsx).
+  images: {
+    loader: "custom",
+    loaderFile: "./src/lib/image-loader.ts",
+    imageSizes: [320],
+    deviceSizes: [640, 1280, 1600],
+  },
   // titles, canonicals and share images go in <head> for every visitor, Googlebot included; streamed
   // into <body> instead, a canonical link is ignored. Pages already wait on the database before they render.
   htmlLimitedBots: /.*/,

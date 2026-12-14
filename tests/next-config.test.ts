@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import config from "../next.config";
 
@@ -9,6 +9,20 @@ import config from "../next.config";
  * letter, i or d: with "/api/invoices/[id]/pdf" the browser files never went with the PDF route, and every
  * bill PDF on the live site failed with "The PDF couldn't be made just now".
  */
+/*
+ * Every width next/image lists becomes a separate resize on Cloudinary's free plan once a browser picks it;
+ * Next's defaults list fifteen. Four cover every photo the pages show, and none is wider than an upload.
+ */
+describe("photo widths", () => {
+  it("lists only the four widths the pages need, none wider than an uploaded photo", () => {
+    expect(config.images?.imageSizes).toEqual([320]);
+    expect(config.images?.deviceSizes).toEqual([640, 1280, 1600]);
+    const source = readFileSync("src/components/photo-input.tsx", "utf8");
+    const maxEdge = Number(source.match(/const MAX_EDGE = (\d+)/)?.[1]);
+    expect(Math.max(...config.images!.deviceSizes!)).toBe(maxEdge);
+  });
+});
+
 describe("files traced into server routes", () => {
   const includes = config.outputFileTracingIncludes ?? {};
 
