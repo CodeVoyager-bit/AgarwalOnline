@@ -30,6 +30,10 @@ function* addresses(value, at = "") {
 }
 
 if (!process.env.MONGODB_URI) throw Error("MONGODB_URI is not set");
+// /media exists only on the shop's own server: run against Atlas, this breaks every photo of the live shop
+// on Vercel (it did once, 14 Dec 2026, when staging's MONGODB_URI was Vercel's by mistake)
+if (/\.mongodb\.net$/i.test(new URL(process.env.MONGODB_URI).hostname))
+  throw Error("MONGODB_URI is MongoDB Atlas: the photo move only runs on the server's own database. Nothing changed.");
 const client = await new MongoClient(process.env.MONGODB_URI).connect();
 const db = client.db();
 const moved = JSON.parse(await readFile(MAP_FILE, "utf8").catch(() => "{}"));

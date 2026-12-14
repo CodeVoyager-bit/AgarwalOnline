@@ -1,12 +1,17 @@
 # Running the shop on its own server (Hostinger KVM 4 + Coolify)
 
 Status, 14 December 2026: the code is ready on the `hostinger` branch and nothing is deployed. The live shop
-stays on Vercel + MongoDB Atlas + Cloudinary until the cutover (section 6), and Vercel stays paid for about a
+stays on Vercel + MongoDB Atlas + Cloudinary until the cutover (section 8), and Vercel stays paid for about a
 month after it as the way back.
 
 Server: Hostinger KVM 4 (4 vCPU, 16 GB, 200 GB), Mumbai, `191.215.50.86`, Ubuntu 24.04, Coolify at
 `https://panel.agarwalonline.in`. Sign-in is by SSH key only (`~/.ssh/agarwal_vps` on the owner's Mac). The
 Hostinger firewall lets in only 22, 80 and 443.
+
+The plan in one line: build **one** database and **one** app in Coolify, rehearse on
+`staging.agarwalonline.in` with a copy of the live data, then on cutover night copy the data again and move the
+same app to `agarwalonline.in`. Photos moved during the rehearsal stay on the server, so cutover night only fetches
+the ones added since.
 
 ## 1. What the branch changes
 
@@ -37,11 +42,26 @@ Checked and left alone:
 
 Merge `hostinger` into `dev` only at the cutover, because its privacy policy describes the new setup.
 
-## 2. MongoDB on the server: it must be a replica set
+## 2. Before anything else (owner)
+
+1. **Coolify account**: change the password, turn on two-factor sign-in, turn off auto-update (Settings), and
+   rename "My first project" to "Agarwal Online".
+2. **GitHub**: Coolify → **Sources → + Add → GitHub App**. Give it a name, set *Organization* to
+   `Shriram-Traders` (the repository Vercel deploys from is `Shriram-Traders/AgarwalOnline`). Leave *System wide*
+   off and **untick** *Pull request previews* (Vercel already builds those, and here they'd get the shop's real
+   settings) and *GitHub Actions runners* (it would let workflows run code on the server). **Continue**, pick
+   `https://panel.agarwalonline.in` as the webhook address (the server's own `:8000` address is shut by the
+   firewall, so pushes would never deploy), press **Register Now**, and on GitHub install it on **only** the
+   `AgarwalOnline` repository. This needs an owner of the Shriram-Traders organisation on GitHub.
+3. **DNS** (the Hostinger account that holds agarwalonline.in): add `A staging → 191.215.50.86`. Touch nothing else.
+4. **Vercel → Settings → Environment Variables** open in another tab: the values are copied from there (section 4).
+
+## 3. The database (Coolify)
 
 Checkout, approvals, family accounts and the basket use MongoDB transactions. Transactions only work on a replica
-set (Atlas is one), so a plain MongoDB container would break checkout. Run it as a one-member replica set: in
-Coolify, use **+ New → Docker Compose Empty** with this file. Coolify fills `SERVICE_PASSWORD_*` itself.
+set (Atlas is one), so a plain MongoDB container would break checkout. This runs it as a one-member replica set.
+
+1. Coolify → Agarwal Online → production → **+ New → Docker Compose** (under Applications, "Docker source"; older Coolify calls it *Docker Compose Empty*), paste this file, **Save**. Not the ready-made **MongoDB** under Databases: it isn't a replica set.
 
 ```yaml
 services:
@@ -52,6 +72,8 @@ services:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: ${SERVICE_PASSWORD_MONGO}
       REPLICA_KEY: ${SERVICE_PASSWORD_64_MONGOKEY}
+      # Vercel's MONGODB_URI, only so the data can be copied from Atlas (section 5); delete it a month after cutover
+      ATLAS_MONGODB_URI: ${ATLAS_MONGODB_URI}
     # a replica set with passwords needs a key file; it's written from REPLICA_KEY at every start
     entrypoint:
       - bash
@@ -63,52 +85,64 @@ services:
       - mongo-data:/data/db
     # also starts the replica set the first time
     healthcheck:
-      test: mongosh --quiet -u root -p "$$MONGO_INITDB_ROOT_PASSWORD" --eval "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok }"
+      test: >-
+        mongosh --quiet -u root -p "$$MONGO_INITDB_ROOT_PASSWORD" --eval "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok }"
       interval: 10s
       start_period: 30s
 volumes:
   mongo-data:
 ```
 
-- Turn on **Connect to Predefined Network** so the app can reach it. Do not publish a port: the database is never
-  reachable from the internet.
-- The app's `MONGODB_URI` is
-  `mongodb://root:<password>@<mongodb container name>:27017/agarwal?authSource=admin&directConnection=true`.
-  `directConnection=true` is needed because the replica set calls itself `localhost`.
+2. Tick **Connect To Predefined Network** (so the app can reach it) and **Save**. Give it no domain and no port:
+   the database is never reachable from the internet.
+3. **Environment Variables**: paste Vercel's `MONGODB_URI` value into `ATLAS_MONGODB_URI`. Leave
+   `SERVICE_PASSWORD_MONGO` and `SERVICE_PASSWORD_64_MONGOKEY` as Coolify made them, and never change them later:
+   the first start writes them into the data.
+4. **Deploy**. It is ready when it shows *Running (healthy)*, about a minute.
+5. Note two things for the app: the container's name (`mongodb-` and a string of letters, shown on the service's
+   page and in its Terminal list) and the value of `SERVICE_PASSWORD_MONGO`.
 
-## 3. The app in Coolify (staging first)
+## 4. The app (Coolify)
 
-1. **+ New → Private Repository (with GitHub App)**: connect the GitHub repository (the one Vercel deploys from),
-   branch `hostinger`. Build pack **Dockerfile**, port **3000**.
-2. **Domain**: `https://staging.agarwalonline.in` (later `https://agarwalonline.in` and
-   `https://www.agarwalonline.in`, with "redirect to non-www").
-3. **Persistent storage**: a volume mounted at `/app/.local/uploads` (photos). Without it every deploy loses them.
-4. **Health check**: path `/api/health`, port 3000 (the Dockerfile has the same).
-5. **Advanced**: turn on *Include Source Commit in Build* (it becomes the deployment id).
-6. **Environment variables**: below. Mark `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` as available at build time.
+1. Coolify → Agarwal Online → production → **+ New → Git Repository (with GitHub App)** → the GitHub App →
+   `AgarwalOnline` → branch **`hostinger`** → Build Pack **Dockerfile** → **Continue**.
+2. **General**: Domains `https://staging.agarwalonline.in`, Ports Exposes `3000`. **Save**.
+3. **Environment Variables**: the table below. *Developer view* takes them all at once as `NAME=value` lines.
+   On `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` tick **Available at Buildtime** (older Coolify calls it *Build
+   Variable*).
+4. **Persistent Storage → + Add → Volume**: name `uploads`, destination path `/app/.local/uploads`. It must be a
+   volume, not a folder on the server, or the app can't write photos into it. Without it every deploy loses them.
+5. **Healthcheck**: leave Coolify's own check **off**. Its HTTP check runs `curl`/`wget` inside the container, and the
+   image has neither, so every deploy would count as failed. The Dockerfile's `HEALTHCHECK` already calls
+   `/api/health` with Node, and Coolify uses that one when its own is off.
+6. **Advanced**: tick **Include Source Commit in Build** (it becomes the deployment id, so a page left open across
+   a deploy reloads instead of failing).
+7. **Deploy**. The first build takes about three minutes (**Deployments** shows the log). It's done when the app
+   shows *Running (healthy)*. Every push to `hostinger` deploys again by itself.
 
-### Environment variables (names only; values come from Vercel → Settings → Environment Variables)
+### Environment variables
 
-| Variable | Production | Staging |
-|---|---|---|
-| `MONGODB_URI` | the server's MongoDB (section 2), database `agarwal` | same server, database `agarwal_staging` |
-| `APP_ORIGIN` | `https://agarwalonline.in` | `https://staging.agarwalonline.in` |
-| `AUTH_SECRET`, `BETTER_AUTH_SECRET` (and `BETTER_AUTH_SECRETS` if set) | **same as Vercel**, or everyone is signed out | fresh ones |
-| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | same as Vercel (build time) | a fresh one: `openssl rand -base64 32` |
-| `CRON_SECRET` | same as Vercel, or a fresh one | fresh |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | **same as Vercel**, or phones' notification subscriptions stop working | leave out |
-| `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | same as Vercel | leave out (no emails from a copy of real data) |
-| `MINIMOTH_HOOK_URL`, `MINIMOTH_HOOK_TOKEN` | same as Vercel | same (sign-in codes go only to the phone that asks) |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | same as Vercel | optional; needs the staging callback added in Google Cloud |
-| `GA_MEASUREMENT_ID` | same as Vercel | leave out |
-| `MOCK_OTP` | `false` | `false` |
-| `APP_REGION` | `mumbai` (labels the speed logs) | `mumbai` |
-| `CLOUDINARY_*`, `ATLAS_SEARCH_ENABLED`, `SEED_DEMO`, `VERCEL_*` | leave out | leave out |
-| `ONLINE_PAYMENTS`, `RAZORPAY_*` | only if they're on at Vercel | leave out |
+Copy **every** variable Vercel's production has, with these exceptions:
 
-### Scheduled tasks (production only; times are UTC, as on Vercel)
+| Variable | Value |
+|---|---|
+| `MONGODB_URI` | **different**: `mongodb://root:<SERVICE_PASSWORD_MONGO>@<mongodb container name>:27017/agarwal?authSource=admin&directConnection=true` (`directConnection=true` because the replica set calls itself `localhost`) |
+| `APP_ORIGIN` | `https://staging.agarwalonline.in` until cutover, then `https://agarwalonline.in` |
+| `APP_REGION` | new: `mumbai` (labels the speed logs) |
+| `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | **add at cutover**: no emails from a copy of real data |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | **add at cutover** (same values as Vercel, or phones stop getting notifications): no notifications to real shoppers from the rehearsal |
+| `GA_MEASUREMENT_ID` | **add at cutover**, so the rehearsal doesn't count as visits |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | **add at cutover**: Google only lets sign-in back to agarwalonline.in |
+| `ONLINE_PAYMENTS`, `RAZORPAY_*` | only if they're set at Vercel, and then **at cutover** |
+| `CLOUDINARY_*`, `ATLAS_SEARCH_ENABLED`, `SEED_DEMO`, `PDF_CHROME_PATH`, `VERCEL_*` | **leave out**: photos go on the server's disk, search is built in, the image has its own Chromium |
 
-Coolify → the app → **Scheduled Tasks**, each running in the app's container:
+Keep `AUTH_SECRET`, `BETTER_AUTH_SECRET` (and `BETTER_AUTH_SECRETS` if set) exactly as at Vercel, or everyone is
+signed out at cutover. If Vercel has no `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, make one with
+`openssl rand -base64 32`. `MOCK_OTP` must be `false`.
+
+### Scheduled tasks (added at cutover; times are UTC, as on Vercel)
+
+Coolify → the app → **Scheduled Tasks → + Add**, one per line (they run inside the app):
 
 | Command | Schedule | India time |
 |---|---|---|
@@ -117,9 +151,57 @@ Coolify → the app → **Scheduled Tasks**, each running in the app's container
 | `node scripts/cron.mjs retention` | `30 21 * * *` | 03:00 |
 | `node scripts/cron.mjs publish-scheduled` | `30 0 * * *` | 06:00 |
 
-Staging gets none: they send emails and notifications.
+None during the rehearsal: they send emails and notifications.
 
-## 4. Backups (before the cutover, not after)
+## 5. Moving the data
+
+Both steps only **read** Atlas and Cloudinary; nothing there changes, so the live shop is unaffected. Both can run
+again at any time: the database copy replaces what's on the server, and the photo move skips photos already moved.
+
+### 5a. The database: Atlas → the server
+
+Coolify → the database → **Terminal** → the `mongodb` container → paste:
+
+```bash
+DB=$(printf '%s' "$ATLAS_MONGODB_URI" | sed -E 's#^[^/]*//[^/]*/?##; s#\?.*##'); DB=${DB:-test}
+mongodump --uri="$ATLAS_MONGODB_URI" --db="$DB" --archive --gzip \
+  | mongorestore --uri="mongodb://root:$MONGO_INITDB_ROOT_PASSWORD@localhost:27017/?authSource=admin&directConnection=true" \
+      --archive --gzip --drop --nsFrom="$DB.\$c\$" --nsTo='agarwal.$c$'
+```
+
+- It copies the shop's database (whatever it's called on Atlas; the app uses `test` when the address names none)
+  into `agarwal` on the server, with its indexes, replacing any collection already there. Nothing touches disk
+  in between and no password is typed: both come from the container's own settings.
+- Good when the last line reads `… document(s) restored successfully. 0 document(s) failed to restore.` A few
+  seconds to a minute.
+- *"connection refused"* or *"not allowed"* → Atlas → **Network Access** → add `191.215.50.86`.
+- Atlas's free tier allows this (only the `admin` database and `--oplog` are off limits) and counts it against its
+  10 GB a week of data out, of which a copy of this shop uses a small part.
+- Tested on 14 December on a throwaway database: the rename, the replace (an old document went away), the unique
+  index, and a second run giving the same result.
+
+### 5b. The photos: Cloudinary → the server
+
+**First check the app's `MONGODB_URI` is the server's database** (host `mongodb-…`, never `….mongodb.net`). On
+14 December staging had Vercel's address by mistake, the move rewrote the live shop's photo addresses to `/media/…`
+and its photos were broken for about two hours until they were put back. The script now refuses an Atlas address.
+
+Coolify → the app → **Terminal**:
+
+```bash
+node scripts/migrate-photos-to-disk.mjs           # only looks: how many photos, where they are used
+node scripts/migrate-photos-to-disk.mjs --apply   # downloads each one, makes the four widths, rewrites the addresses
+```
+
+- Each Cloudinary address in every collection (products, order lines, settings, team photos…) is replaced:
+  public photos by `/media/<name>`, private ones (complaints, packing, deliveries) by `/api/evidence/<id>`,
+  which still needs a sign-in.
+- The first run downloads every photo once, so it takes some minutes. The list of moved photos lives in the
+  photos volume, so after the next database copy the same command only downloads photos added since.
+- *"Failed (left on Cloudinary…)"* → run `--apply` again. *"Mentioned in text only"* → a document has a Cloudinary
+  address inside a longer text; look at it by hand.
+
+## 6. Backups (before the cutover, not after)
 
 Atlas M0 has no backups today. On the server:
 
@@ -127,36 +209,44 @@ Atlas M0 has no backups today. On the server:
   A root cron job on the server runs `mongodump --archive --gzip` inside the MongoDB container and sends the dump
   to R2 with `rclone`. R2 encrypts what it stores.
 - **Photos**: the uploads volume copied to R2 every night (`rclone sync`).
-- **A restore is tested once** on staging before cutover. A backup nobody has restored doesn't count.
+- **A restore is tested once** before cutover. A backup nobody has restored doesn't count.
 - **Uptime**: an outside monitor (UptimeRobot or Better Stack, free) calls `https://agarwalonline.in/api/health`
   every minute and emails or phones the owner.
 
-## 5. Staging rehearsal
+## 7. Rehearsal on staging.agarwalonline.in
 
-1. DNS: `A staging → 191.215.50.86`.
-2. Create the MongoDB (section 2) and the staging app (section 3).
-3. Copy the live data into `agarwal_staging` (`mongodump` from Atlas, `mongorestore` on the server).
-4. In the staging app's terminal: `node scripts/migrate-photos-to-disk.mjs`, read what it would do, then run it
-   again with `--apply`.
-5. Click through on a phone: home, categories, search, a product's photos, basket, sign-in, a test order
-   (cancel it), the staff pages, a bill PDF, uploading a product photo, Settings.
-6. Restore a backup into a scratch database and check it.
+1. Sections 2–4 (no scheduled tasks; the "at cutover" variables left out).
+2. Section 5: copy the database, then move the photos.
+3. Click through on a phone: home, categories, search, a product's photos, basket, sign-in, a test order (cancel
+   it: the cutover copy wipes it anyway), the staff pages, a bill PDF, uploading a product photo, Settings.
+4. Backups running, and one restored into a scratch database and checked.
 
-## 6. Cutover night (late, when nobody orders)
+## 8. Cutover night (late, when nobody orders; the shop is closed for about ten minutes)
 
-1. A day before: lower the TTL of `A @` and `CNAME www` to 300 seconds.
-2. Deploy `main` with the hostinger changes to the production app in Coolify, add the scheduled tasks, and check
-   `/api/health` (the domain still points at Vercel).
-3. Note the time, `mongodump` from Atlas, `mongorestore` into `agarwal` on the server.
-4. Run the photo move in the production app: `node scripts/migrate-photos-to-disk.mjs --apply`.
-5. DNS: `A @ → 191.215.50.86`, and `www` → the same address (in place of Vercel's CNAME). Leave MX, SPF, DKIM and
-   DMARC alone (email stays at Hostinger).
-6. Look for anything written to Atlas after the time in step 3 (orders, sign-ups) and copy it over.
-7. Remove Vercel's crons (or the `CRON_SECRET` there) so jobs don't run twice. Keep the Vercel project, Atlas and
-   Cloudinary for a month.
+A day before: lower the TTL of `A @` and `CNAME www` to 300 seconds, and **write down or screenshot the current
+DNS records** (they are the way back). On 14 December they were `A @ → 216.198.79.1` and
+`CNAME www → efd8fed138854075.vercel-dns-017.com` (Vercel), and `A staging → 191.215.50.86`.
 
-**Way back**: point DNS back at Vercel. Anything written on the server since the cutover has to be copied back to
-Atlas first, so decide within hours, not days.
+1. **Vercel → the project → Settings → General → Pause Project.** Shoppers see a "paused" page and nothing more is
+   written to Atlas; Vercel's scheduled jobs stop with it.
+2. **Copy the database** (5a): tonight's data replaces the rehearsal's.
+3. **Move the photos** (5b, `--apply`): only those added since the rehearsal.
+4. **Coolify → the app**: Domains `https://agarwalonline.in,https://www.agarwalonline.in`, *Direction*
+   **Redirect to non-www**; `APP_ORIGIN` → `https://agarwalonline.in`; add the "at cutover" variables; **Redeploy**
+   and wait for *Running (healthy)*.
+5. **DNS**: `A @ → 191.215.50.86`; delete the `www` CNAME and add `A www → 191.215.50.86`. Leave MX and the TXT
+   records (SPF, DKIM, DMARC) alone: email stays at Hostinger.
+6. Coolify fetches the HTTPS certificate once DNS points at the server (a minute or two). On a phone, over mobile
+   data: `https://agarwalonline.in` opens, `/api/health` says ok, sign in, place one cash-on-delivery order and
+   cancel it, the order email arrives, the Android app opens without an address bar
+   (`/.well-known/assetlinks.json` loads).
+7. Add the **scheduled tasks** (section 4).
+8. Next day: merge `hostinger` into `dev`, then the usual dev → main pull request; then switch the Coolify app's
+   branch to `main`. Remove the `staging` DNS record.
+
+**Way back** (decide within hours, not days): put the DNS records back as written down, and **Resume Project** in
+Vercel (it serves again within minutes, no redeploy). Atlas still has everything up to step 1; anything written on
+the server since then (orders, sign-ups, new photos) has to be copied back by hand.
 
 After a month without trouble: cancel Vercel Pro, then delete Cloudinary and the Atlas cluster after a final
-export.
+export, and remove `ATLAS_MONGODB_URI` from the database's variables.
