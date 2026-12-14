@@ -338,6 +338,10 @@ npm ci && npm run build && npm start
 
 Put HTTPS in front of it, and set the same environment variables.
 
+The shop's own server (Hostinger, deployed by Coolify) builds the `Dockerfile` instead: photos stay on the
+server's disk, scheduled jobs run from Coolify, and MongoDB runs beside it as a one-member replica set. See
+[docs/hosting/HOSTINGER_RUNBOOK.md](docs/hosting/HOSTINGER_RUNBOOK.md).
+
 ### Third-party services
 
 - **Hostinger mailbox (email confirmation and quotations).** The site sends from a Hostinger Business Email mailbox over SMTP (`smtp.hostinger.com`, port 465), so sent mail shows in that mailbox's Sent folder and replies land in its inbox. In hPanel → **Emails**, create the mailbox (for example `orders@yourdomain.in`) and set its password. While the domain's DNS is managed at Hostinger, its MX, SPF, DKIM and DMARC records are added for you; if the nameservers move elsewhere, copy those records across or mail will land in spam. Put the mailbox in `SMTP_USER`, its password in `SMTP_PASS` and the sender in `EMAIL_FROM`, both locally and in Vercel's Production variables. New accounts get a confirmation link after sign-up, and the account page has a **Send confirmation link** button. The link works for 24 hours and only confirms the address; it never signs anyone in. Once an email is confirmed, Google sign-in with that address opens the existing account directly.
@@ -357,7 +361,7 @@ These must run in production:
 | Delete expired data | Daily | Daily, 03:00 IST | `/api/cron/retention` | `npm run retention:run` |
 | Publish approved scheduled changes | Every minute | Daily, 06:00 IST | `/api/cron/publish-scheduled` | `npm run approvals:publish` |
 
-On Vercel, `vercel.json` schedules these automatically on production deployments, using `CRON_SECRET`. Previews don't run crons. Hobby may run each job up to 59 minutes after its scheduled time.
+On Vercel, `vercel.json` schedules these automatically on production deployments, using `CRON_SECRET`. Previews don't run crons. On the shop's own server, Coolify's Scheduled Tasks run `node scripts/cron.mjs <job>` (the runbook lists them). Hobby may run each job up to 59 minutes after its scheduled time.
 
 The daily schedules keep the project deployable on the free Hobby plan. Daily is fine for retention. It's also fine for the other two while Razorpay is off and nobody schedules approvals. Once you switch to Pro and turn on Razorpay, change the first and third schedules to `* * * * *`. Otherwise stock held by an abandoned online payment stays reserved until the next daily run.
 

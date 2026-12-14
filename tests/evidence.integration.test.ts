@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 // the route imports the session helper, which is marked server-only; this test is the server
 vi.mock("server-only", () => ({}));
-import { unlink } from "node:fs/promises";
-import path from "node:path";
 import mongoose from "mongoose";
 import { connectDB } from "../src/lib/db/connect";
 import { Category, Product, User } from "../src/lib/db/models";
 import { UploadedEvidence } from "../src/lib/evidence/models";
 import { storeEvidence } from "../src/lib/evidence/service";
+import { removeFromDisk } from "../src/lib/evidence/disk";
+import { GET as media } from "../src/app/media/[name]/route";
 import { runRetention } from "../src/lib/retention";
 import { GET } from "../src/app/api/evidence/[id]/route";
 
@@ -53,8 +53,7 @@ describe.skipIf(!uri)("Product photos", () => {
     );
   });
   afterAll(async () => {
-    for (const key of written)
-      await unlink(path.join(process.cwd(), ".local", "uploads", key)).catch(() => undefined);
+    for (const key of written) await removeFromDisk(key);
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   });
@@ -67,7 +66,15 @@ describe.skipIf(!uri)("Product photos", () => {
     });
     written.push(photo.storageKey);
     expect(photo.expiresAt).toBeUndefined();
-    expect((await Product.findById(productId)).image).toBe(`/api/evidence/${photo._id}`);
+    // kept on the shop's own server in four widths, served from /media without a database read
+    expect(photo.url).toMatch(/^\/media\/\d+-[0-9a-f-]{36}$/);
+    expect((await Product.findById(productId)).image).toBe(photo.url);
+    const name = photo.url.split("/").pop();
+    const resized = await media(new Request(`http://127.0.0.1:3000${photo.url}?w=640`), { params: Promise.resolve({ name }) });
+    expect(resized.status).toBe(200);
+    expect(resized.headers.get("content-type")).toBe("image/webp");
+    expect(resized.headers.get("cache-control")).toContain("immutable");
+    // the upload record still serves the original
     const response = await GET(new Request(`http://127.0.0.1:3000/api/evidence/${photo._id}`), {
       params: Promise.resolve({ id: String(photo._id) }),
     });

@@ -127,7 +127,7 @@ export function settingsHub(input: HubInput): HubCard[] {
       lines: [
         input.services.payments ? "Online payment on" : "Online payment off: cash on delivery only",
         input.services.sms ? "SMS connected" : "SMS: test codes only",
-        input.services.photos ? "Photo storage connected" : "Photos stored locally",
+        input.services.photos ? "Photos on Cloudinary" : "Photos on the shop's own server",
       ],
       warnings: [],
     },

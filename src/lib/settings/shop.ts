@@ -7,6 +7,7 @@ import { SystemSetting } from "../commerce/models";
 import { assertPermission, type Role } from "../auth/permissions";
 import { shared } from "../db/shop-cache";
 import { paiseFromRupees } from "../display";
+import { OWN_PHOTO } from "../catalog/photos";
 
 /**
  * Settings (/super-admin): how the bills, packing slips and quotations look, the shop
@@ -653,7 +654,7 @@ function schemaOf(name: string, spec: FieldSpec): z.ZodType {
         .string()
         .trim()
         .max(500)
-        .refine((value) => !value || /^(https:\/\/\S+|\/api\/evidence\/[a-f0-9]{24})$/.test(value), `${label}: upload the photo again.`);
+        .refine((value) => !value || /^https:\/\/\S+$/.test(value) || OWN_PHOTO.test(value), `${label}: upload the photo again.`);
     default:
       throw Error(`Unknown field kind for ${name}`);
   }

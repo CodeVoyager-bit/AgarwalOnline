@@ -23,12 +23,14 @@ describe("product photo order", () => {
 
 describe("product photo addresses", () => {
   it("accepts the shop's uploads and https links only", () => {
-    for (const ok of [id(7), "https://images.unsplash.com/photo-1?w=700", "https://res.cloudinary.com/x/image/upload/a.jpg"])
+    const onDisk = "/media/1765700000000-0b8a6c1e-2f3d-4c5b-9a8e-7d6c5b4a3f21";
+    for (const ok of [id(7), onDisk, "https://images.unsplash.com/photo-1?w=700", "https://res.cloudinary.com/x/image/upload/a.jpg"])
       expect(photoUrl.safeParse(ok).success, ok).toBe(true);
     for (const bad of [
       "http://example.com/a.jpg",
       "javascript:alert(1)",
       "/api/evidence/not-an-id",
+      "/media/../../.env",
       "/uploads/a.jpg",
       "https://example.com/a b.jpg",
       'https://example.com/"onerror=',

@@ -597,8 +597,8 @@ export default async function StoreSettings({
               </span>
             </p>
             <p>
-              <span className={`staff-state ${process.env.CLOUDINARY_CLOUD_NAME ? "active" : "inactive"}`}>
-                Cloudinary {process.env.CLOUDINARY_CLOUD_NAME ? "connected" : "local storage only"}
+              <span className="staff-state active">
+                {process.env.CLOUDINARY_CLOUD_NAME ? "Photos on Cloudinary" : "Photos on the shop's own server"}
               </span>
             </p>
             <p>

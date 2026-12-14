@@ -7,12 +7,18 @@ import { z } from "zod";
  */
 export const MAX_PHOTOS = 10;
 
-/** Where a product photo may come from: the shop's own uploads, or a photo address on the web. */
+/** A photo uploaded to the shop itself: /media/<ms>-<uuid> (src/lib/evidence/disk.ts) or /api/evidence/<id>. */
+export const OWN_PHOTO = /^\/(media\/\d{10,16}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|api\/evidence\/[a-f\d]{24})$/i;
+
+/**
+ * Where a product photo may come from: the shop's own uploads (/media/… on its own server, older ones
+ * /api/evidence/…), or a photo address on the web.
+ */
 export const photoUrl = z
   .string()
   .trim()
   .max(500)
-  .refine((value) => /^\/api\/evidence\/[a-f\d]{24}$/i.test(value) || /^https:\/\/[^\s"'<>]+$/i.test(value), {
+  .refine((value) => OWN_PHOTO.test(value) || /^https:\/\/[^\s"'<>]+$/i.test(value), {
     message: "Use an uploaded photo or an https:// photo link.",
   });
 

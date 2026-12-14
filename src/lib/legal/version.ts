@@ -37,6 +37,9 @@
  *
  * 2026-11-29.1: no delivery time slots: shoppers don't pick a time, orders are delivered as soon as
  * possible, expected the same day before the cutoff or on the next delivery day.
+ *
+ * 2026-12-14.1: the shop's own server: Hostinger in Mumbai hosts the website, the database and the
+ * photos (no more Vercel, MongoDB Atlas or Cloudinary), and Cloudflare keeps an encrypted backup.
  */
-export const POLICY_VERSION = "2026-11-29.1";
-export const LAST_UPDATED = { en: "29 November 2026", mr: "29 नोव्हेंबर 2026" } as const;
+export const POLICY_VERSION = "2026-12-14.1";
+export const LAST_UPDATED = { en: "14 December 2026", mr: "14 डिसेंबर 2026" } as const;

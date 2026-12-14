@@ -1,0 +1,16 @@
+# Not needed to build the image, and secrets must never be baked into it
+.git
+.claude
+node_modules
+.next
+.next-e2e
+.local
+.env
+.env.*
+!.env.example
+android
+docs
+tests
+playwright-report
+test-results
+*.log

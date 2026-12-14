@@ -83,15 +83,13 @@ export const privacyDoc: LegalBuilder = {
           {
             rows: [
               ["Our delivery partners", "The name, phone, address and order details for the delivery they make. Their navigation link opens the address in Google Maps."],
-              ["MongoDB Atlas", "Hosts our database, where account and order data is stored."],
-              ["Vercel", "Hosts the website and handles each page request."],
-              ["Hostinger", "Sends our emails (email confirmations and school quotations): your email address and the message."],
+              ["Hostinger", "Runs the server in Mumbai, India, that hosts the website, our database (account and order data) and uploaded photos, and sends our emails (email confirmations and school quotations): your email address and the message."],
+              ["Cloudflare", "Keeps an encrypted backup copy of our database and photos, so they can be restored after a failure."],
               ["MiniMoth", "Sends one-time codes for signing up and resetting a password, and each order's delivery code, by WhatsApp or, if that fails, by SMS: the mobile number and the code."],
               ["Google", "Only if you sign in with Google."],
               ["Google Analytics", "The pages you open and what you tap on them, your browser and device, the city your connection is in, and a random ID kept in a cookie. Google works the city out from your IP address and doesn't keep the address. Google signals and ad personalisation are off, and staff are never counted."],
               ["Browser push services", "Only if you turn on notifications: they travel through your browser maker's push service (Google for Chrome, Mozilla for Firefox, Apple for Safari), encrypted so only your device can read them."],
-              ["Cloudinary", "Stores photos for complaints, packing, deliveries and products."],
-              ["Image hosts", "Product pictures load from Cloudinary, Unsplash and Pexels, so they see your IP address when your browser fetches a picture."],
+              ["Image hosts", "Some product pictures load from Unsplash and Pexels, so they see your IP address when your browser fetches a picture."],
               ["Your browser's speech service", "Only if you tap the microphone in search: your browser turns what you say into words (Chrome does this through Google). We receive only the words."],
               ["WhatsApp", "Only what you choose to share with the share button on a list."],
               ["Authorities", "Government bodies, courts or police, only when the law requires it."],

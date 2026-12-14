@@ -13,10 +13,13 @@ const globalDB = globalThis as typeof globalThis & {
  * On Vercel a copy of the app that wakes from sleep is a new server start, and Mongoose re-creates
  * every collection and index at each start: about 160 commands for 52 models, beside the first
  * visitor's page, on a cluster allowed 100 commands a second. There they are built once per
- * deployment instead (`indexesOncePerDeploy`). `npm run dev`, the tests and the scripts have no
- * deployment id and keep Mongoose's way.
+ * deployment instead (`indexesOncePerDeploy`). The shop's own server (Dockerfile) does the same, with
+ * the commit as the deployment id. `npm run dev`, the tests and the scripts have no deployment id and
+ * keep Mongoose's way.
  */
-const DEPLOY = process.env.VERCEL_DEPLOYMENT_ID;
+const DEPLOY = process.env.VERCEL_DEPLOYMENT_ID || process.env.NEXT_DEPLOYMENT_ID || undefined;
+/** Vercel's copies sleep between visits; the shop's own server is one process that never does. */
+const ON_VERCEL = Boolean(process.env.VERCEL_DEPLOYMENT_ID);
 if (DEPLOY) {
   mongoose.set("autoIndex", false);
   mongoose.set("autoCreate", false);
@@ -130,14 +133,15 @@ export function mongoClient(uri = getEnv().MONGODB_URI): MongoClient {
       // 5, not 10: under a rush Vercel runs many copies, and at 10 each about 50 copies filled the free
       // cluster's 500 connections; then every page failed for ~5 minutes (load test 2026-10-24). A guest
       // page needs 0–3 queries and a signed-in one ~13 short ones, so 5 at a time is plenty per copy.
-      maxPoolSize: 5,
+      // The shop's own server is a single copy serving every visitor, so it gets more.
+      maxPoolSize: ON_VERCEL ? 5 : 20,
       maxConnecting: 4,
       // On Vercel a copy sleeps between visits, and a connection held open over the sleep could be dead
       // on waking: the next query then waited out the 15 s above (live site, 2026-12-01). So there none is
       // held: idle ones close after 5 s, and attachDatabasePool keeps the copy awake that long to do it.
       // Elsewhere one stays warm (src/instrumentation.ts opens it at start), the rest close after a minute.
-      minPoolSize: DEPLOY ? 0 : 1,
-      maxIdleTimeMS: DEPLOY ? 5_000 : 60_000,
+      minPoolSize: ON_VERCEL ? 0 : 1,
+      maxIdleTimeMS: ON_VERCEL ? 5_000 : 60_000,
       // The free cluster slows down past 10 GB out in a week, counted as the bytes travel; the shelf alone
       // is megabytes, several times smaller compressed. zlib is built into Node.
       compressors: ["zlib"],
@@ -147,7 +151,7 @@ export function mongoClient(uri = getEnv().MONGODB_URI): MongoClient {
       mongodbLogPath: serverSelectionLog,
       mongodbLogComponentSeverities: { serverSelection: "info" },
     });
-    if (DEPLOY) attachDatabasePool(client);
+    if (ON_VERCEL) attachDatabasePool(client);
     watchSlowQueries(client);
     watchPool(client);
     globalDB.mongoClients.set(uri, client);

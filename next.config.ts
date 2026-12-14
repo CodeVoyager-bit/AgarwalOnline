@@ -6,6 +6,9 @@ const config: NextConfig = {
   // files for any address it wasn't started on unless it is listed here
   allowedDevOrigins: process.env.DEV_LAN === "true" ? ["192.168.*.*", "10.*.*.*", "172.*.*.*"] : undefined,
   distDir: process.env.NEXT_TEST_BUILD === "true" ? ".next-e2e" : ".next",
+  // the Docker image for the shop's own server (Dockerfile) runs the trimmed standalone server; Vercel
+  // and `next start` keep the normal output
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // photos are resized by the services that host them (src/lib/image-loader.ts), not by a paid image service
   // Four widths instead of Next's fifteen. Cloudinary counts every new width × format as a transformation
   // on the free plan's 25 credits (68% of them in Nov–Dec 2026 went on resizes): 320 covers thumbnails

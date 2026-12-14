@@ -2,7 +2,7 @@
  * Photos at the size they're shown, straight from the services that already host them: Unsplash
  * and Pexels resize from the address, Cloudinary from a transformation in the path. Before this
  * every card downloaded the full 700–900px photo, even as a 56px thumbnail on a phone. Nothing
- * goes through a paid image service. Anything else (the shop's own uploads) is served as it is.
+ * goes through a paid image service. The shop's own uploads come in four widths from its server.
  */
 export default function imageLoader({ src, width, quality }: { src: string; width: number; quality?: number }) {
   const q = quality ?? 75;
@@ -33,7 +33,8 @@ export default function imageLoader({ src, width, quality }: { src: string; widt
     url.pathname = url.pathname.replace("/image/upload/", `/image/upload/f_auto,q_auto,w_${width}/`);
     return url.toString();
   }
-  // the shop's own uploads: the size is only a hint here, the file is served whole
+  // the shop's own uploads: /media/… sends the stored width nearest above it (src/app/media);
+  // older ones from /api/evidence/… are served whole
   if (url.hostname === "local.invalid") return `${src}${src.includes("?") ? "&" : "?"}w=${width}`;
   return src;
 }

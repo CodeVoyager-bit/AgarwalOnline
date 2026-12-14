@@ -1,7 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import { hasPermission, type Role } from "../auth/permissions";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { z } from "zod";
 import { connectDB } from "../db/connect";
 import { AuditLog, Product, User } from "../db/models";
@@ -11,6 +9,7 @@ import { objectId } from "../commerce/service";
 import { UploadedEvidence } from "./models";
 import { getEnv } from "../env";
 import { MAX_PHOTOS, orderedPhotos } from "../catalog/photos";
+import { baseName, saveToDisk } from "./disk";
 
 /** A photo chosen on Add product is kept this long unless the product is sent for approval. */
 export const DRAFT_PHOTO_DAYS = 7;
@@ -138,9 +137,11 @@ export async function storeEvidence(
     storageKey = result.public_id;
     url = result.secure_url;
   } else {
-    const directory = path.join(process.cwd(), ".local", "uploads");
-    await mkdir(directory, { recursive: true });
-    await writeFile(path.join(directory, key), bytes, { flag: "wx" });
+    // on the shop's own server (src/lib/evidence/disk.ts): a public photo is resized now and served
+    // as a file from /media; a private one gets its /api/evidence address once it has an id, below
+    const isPublic = data.purpose === "product" || data.purpose === "product-draft" || data.purpose === "team";
+    await saveToDisk(key, bytes, isPublic);
+    if (isPublic) url = `/media/${baseName(key)}`;
   }
   const evidence = await UploadedEvidence.create({
     ownerId: actorId,
@@ -163,7 +164,7 @@ export async function storeEvidence(
           ),
         }),
   });
-  if (provider === "local") {
+  if (provider === "local" && !url) {
     evidence.url = `/api/evidence/${evidence._id}`;
     await evidence.save();
   }

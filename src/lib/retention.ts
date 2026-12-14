@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
-import { unlink } from "node:fs/promises";
-import path from "node:path";
 import mongoose from "mongoose";
 import { connectDB } from "./db/connect";
 import { getEnv } from "./env";
 import { UploadedEvidence } from "./evidence/models";
+import { removeFromDisk } from "./evidence/disk";
 import { AuditLog } from "./db/models";
 import { Notification } from "./engagement/models";
 import { log } from "./logger";
@@ -20,10 +19,7 @@ export async function runRetention() {
     "provider storageKey",
   );
   for (const file of expired) {
-    if (file.provider === "local")
-      await unlink(
-        path.join(process.cwd(), ".local", "uploads", file.storageKey),
-      ).catch(() => undefined);
+    if (file.provider === "local") await removeFromDisk(file.storageKey);
     else if (
       env.CLOUDINARY_CLOUD_NAME &&
       env.CLOUDINARY_API_KEY &&

@@ -8,7 +8,7 @@ import "./staff.css";
 import { PlayfulFx } from "@/components/playful";
 import { NavProgress } from "@/components/nav-progress";
 import { Suspense } from "react";
-import { after } from "next/server";
+import { after, connection } from "next/server";
 import { perf } from "@/lib/perf";
 import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
@@ -38,6 +38,7 @@ const display = localFont({
 // a function, not a constant: the site's address comes from the environment at request time, and the
 // title and description from Customize → Shop front
 export async function generateMetadata(): Promise<Metadata> {
+  await connection();
   const front = await shopSettings("storefront");
   return {
     // resolves the relative canonical and share-image links pages set
@@ -75,6 +76,10 @@ async function storedBasket(userId?: string) {
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // Every page is drawn for each visit anyway (the basket and sign-in come from cookies). Saying so
+  // first stops a build from drawing pages ahead, so it needs neither the database nor the settings:
+  // the Docker image (Dockerfile) is built without either.
+  await connection();
   // how long this page took, how much of it the database, and whether the copy was just started
   // (src/lib/perf.ts); written after the response has gone, so it adds nothing to the wait
   const pageDone = perf.page();

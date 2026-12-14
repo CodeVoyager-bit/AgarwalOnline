@@ -2,8 +2,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 vi.mock("server-only", () => ({}));
 // the photo route is asked as a signed-out shopper would
 vi.mock("../src/lib/auth/session", () => ({ currentUser: async () => null }));
-import { unlink } from "node:fs/promises";
-import path from "node:path";
 import mongoose from "mongoose";
 import { connectDB } from "../src/lib/db/connect";
 import { AuditLog, Category, InventoryItem, Product, ProductVariant, User } from "../src/lib/db/models";
@@ -13,7 +11,8 @@ import { saveProductPhotos, updateProductMetadata } from "../src/lib/catalog/man
 import { ApprovalHistory, ApprovalRequest } from "../src/lib/governance/models";
 import { reviewApproval, submitProduct } from "../src/lib/governance/service";
 import { runRetention } from "../src/lib/retention";
-import { GET } from "../src/app/api/evidence/[id]/route";
+import { GET as media } from "../src/app/media/[name]/route";
+import { removeFromDisk } from "../src/lib/evidence/disk";
 import { orderProductPhotos } from "../scripts/migrate-photo-order";
 
 const uri = process.env.TEST_MONGODB_URI;
@@ -61,7 +60,7 @@ describe.skipIf(!uri)("Product photos: order, cover, Add product and the limit",
     );
   });
   afterAll(async () => {
-    for (const key of written) await unlink(path.join(process.cwd(), ".local", "uploads", key)).catch(() => undefined);
+    for (const key of written) await removeFromDisk(key);
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   });
@@ -163,9 +162,8 @@ describe.skipIf(!uri)("Product photos: order, cover, Add product and the limit",
       const draft = await UploadedEvidence.findOne({ url: drafts[0] });
       expect(draft.purpose).toBe("product-draft");
       expect(draft.expiresAt.getTime()).toBeLessThan(Date.now() + 8 * 86400 * 1000);
-      // a draft photo is for staff only until the product is live
-      const before = await GET(new Request(`http://127.0.0.1:3000${drafts[0]}`), { params: Promise.resolve({ id: String(draft._id) }) });
-      expect(before.status).toBe(404);
+      // a draft photo sits at a random address nobody else knows (as on Cloudinary), already resized
+      expect(drafts[0]).toMatch(/^\/media\//);
 
       const order = [drafts[2], drafts[0], drafts[1]];
       await submitProduct(admin, input(order));
@@ -184,7 +182,9 @@ describe.skipIf(!uri)("Product photos: order, cover, Add product and the limit",
         expect(String(photo.productId)).toBe(String(product._id));
         expect(photo.expiresAt).toBeUndefined();
       }
-      const after = await GET(new Request(`http://127.0.0.1:3000${drafts[0]}`), { params: Promise.resolve({ id: String(draft._id) }) });
+      const after = await media(new Request(`http://127.0.0.1:3000${drafts[0]}?w=320`), {
+        params: Promise.resolve({ name: drafts[0].split("/").pop()! }),
+      });
       expect(after.status).toBe(200);
     });
 

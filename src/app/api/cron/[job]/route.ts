@@ -9,12 +9,13 @@ import { getEnv } from "@/lib/env";
 
 export const runtime = "nodejs";
 
-// Scheduled in vercel.json. On other hosts, run the matching npm scripts from cron instead.
+// Scheduled in vercel.json on Vercel; on the shop's own server Coolify's Scheduled Tasks call them through
+// scripts/cron.mjs (docs/hosting/HOSTINGER_RUNBOOK.md).
 const jobs: Record<string, () => Promise<unknown>> = {
   "expire-reservations": async () => ({ released: await expireReservations() }),
   "publish-scheduled": async () => ({ published: await publishScheduled() }),
   retention: runRetention,
-  // vercel.json calls this once in every hour (stock-report-00 … -23): the low-stock email goes at the
+  // called once in every hour (vercel.json as stock-report-00 … -23): the low-stock email goes at the
   // owners' chosen hour; "back in stock" alerts and basket reminders go every hour
   "stock-report": async () => ({
     report: await sendLowStockReport(),

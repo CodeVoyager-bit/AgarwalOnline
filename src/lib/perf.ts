@@ -144,7 +144,7 @@ export const perf = {
   instanceStart() {
     log("info", "perf.instance-start", {
       bootMs: Math.round(process.uptime() * 1000),
-      region: process.env.VERCEL_REGION,
+      region: process.env.VERCEL_REGION ?? process.env.APP_REGION,
       node: process.version,
     });
   },
