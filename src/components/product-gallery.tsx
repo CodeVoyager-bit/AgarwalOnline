@@ -4,7 +4,6 @@ import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from "lucide-react";
 import { AisleIcon } from "./aisle-icon";
-import imageLoader from "@/lib/image-loader";
 
 const WORDS = {
   en: {
@@ -69,8 +68,9 @@ function useSwipe(step: (by: 1 | -1) => void, enabled = true) {
 }
 
 /**
- * The product page's photos, as on the big shops: a tap opens them full screen to browse and zoom,
- * a finger swipes between them, and a mouse over the photo magnifies the spot under it.
+ * The product page's photos, as on the big shops: a tap opens them full screen to browse and zoom, and a
+ * finger swipes between them. Nothing zooms on its own: a magnifier that followed the mouse was taken out
+ * as annoying (the owner, 2026-12-14), so zooming is only ever a click or a tap.
  */
 export function ProductGallery({
   images,
@@ -86,8 +86,6 @@ export function ProductGallery({
   const t = mr ? WORDS.mr : WORDS.en;
   const [selected, setSelected] = useState(0);
   const [viewing, setViewing] = useState(false);
-  // the magnifier's big photo is fetched only once a mouse has been over the photo, never on a phone
-  const [armed, setArmed] = useState(false);
   const thumbs = useRef<HTMLDivElement>(null);
   const active = images[selected];
   const many = images.length > 1;
@@ -108,20 +106,11 @@ export function ProductGallery({
         onPointerDown={swipe.onPointerDown}
         onPointerUp={swipe.onPointerUp}
         onPointerCancel={swipe.onPointerCancel}
-        onPointerEnter={(event) => event.pointerType === "mouse" && setArmed(true)}
-        onPointerMove={(event) => {
-          if (event.pointerType !== "mouse") return;
-          const box = event.currentTarget;
-          const rect = box.getBoundingClientRect();
-          box.style.setProperty("--zx", `${((event.clientX - rect.left) / rect.width) * 100}%`);
-          box.style.setProperty("--zy", `${((event.clientY - rect.top) / rect.height) * 100}%`);
-        }}
       >
         {active ? (
           <>
             {/* the largest thing on a product page: fetched ahead of everything that can wait (modern-web-guidance: optimize-image-priority) */}
             <Image src={active} alt={`${name} product view ${selected + 1}`} fill sizes="(max-width:700px) 100vw, 50vw" fetchPriority="high" className="product-photo" />
-            {armed && <div className="gallery-lens" aria-hidden="true" style={{ backgroundImage: `url(${JSON.stringify(imageLoader({ src: active, width: 1600 }))})` }} />}
             <button
               type="button"
               className="gallery-open"

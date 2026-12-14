@@ -1208,13 +1208,6 @@ tbody tr:hover { background: var(--canvas); }
 .gallery-badge { position: absolute; bottom: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 10px; border-radius: var(--r-pill); background: rgba(15, 23, 42, 0.62); background: color-mix(in oklab, var(--ink) 62%, transparent); color: var(--paper); font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
 .gallery-badge.count { left: 10px; }
 .gallery-badge.zoom { right: 10px; padding: 0 8px; }
-.gallery-lens { display: none; }
-/* a mouse over the photo magnifies the spot under it (set on the box as --zx and --zy by product-gallery.tsx) */
-@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
-  .gallery-lens { display: block; position: absolute; inset: 0; background-color: var(--paper); background-repeat: no-repeat; background-size: 230% auto; background-position: var(--zx, 50%) var(--zy, 50%); opacity: 0; transition: opacity 0.15s; pointer-events: none; }
-  .product-art.large:hover .gallery-lens { opacity: 1; }
-  .product-art.large:hover .gallery-badge { opacity: 0; }
-}
 
 /* ---------- Photo viewer: a product's photos full screen, to browse and zoom ---------- */
 .photo-viewer { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--ink); color: var(--paper); }
