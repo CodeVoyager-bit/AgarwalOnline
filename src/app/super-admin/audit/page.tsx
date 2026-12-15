@@ -10,6 +10,8 @@ import { FilterBar } from "@/components/filter-bar";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { When } from "@/components/when";
+import { auditRecords, auditSearch, escapeRegex, type AuditRecord } from "@/lib/audit-records";
+import { auditDetailIds, auditRows } from "@/lib/audit-details";
 export const metadata = { title: "Audit trail", robots: { index: false } };
 
 const ROLE_NAMES: Record<string, string> = {
@@ -20,18 +22,55 @@ const ROLE_NAMES: Record<string, string> = {
   customer: "Customer",
 };
 
-function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+// names and numbers an entry's details may hold, searched as typed (older entries point at records since deleted)
+const DETAIL_TEXT = ["name", "name.en", "number", "order", "billNumber", "area", "pin", "reason", "before.label", "after.label", "before.name", "before.name.en", "after.name", "after.name.en"].map(
+  (path) => `details.${path}`,
+);
+// this many lines of an entry show at once; the rest open under "more"
+const SHOWN = 6;
 
-function redact(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(redact);
-  if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
-      key,
-      /password|secret|token|code|signature/i.test(key) ? "[redacted]" : redact(entry),
-    ]),
+/** What an entry changed, as "field: before → after" lines a shopkeeper can read. */
+function Changes({ rows, unchanged }: ReturnType<typeof auditRows>) {
+  if (!rows.length) return unchanged ? <small className="muted">Saved with nothing changed</small> : <>—</>;
+  const line = (row: (typeof rows)[number], index: number) => (
+    <div key={index}>
+      <dt>{row.label}</dt>
+      <dd>
+        {row.value ?? (
+          <>
+            {row.before !== undefined && (
+              <del>
+                <span className="sr-only">was </span>
+                {row.before}
+              </del>
+            )}
+            {row.before !== undefined && row.after !== undefined && <span aria-hidden="true"> → </span>}
+            {row.after !== undefined && (
+              <ins>
+                <span className="sr-only">{row.before !== undefined ? "now " : ""}</span>
+                {row.after}
+              </ins>
+            )}
+          </>
+        )}
+      </dd>
+    </div>
+  );
+  return (
+    <div className="audit-changes">
+      <dl>{rows.slice(0, SHOWN).map(line)}</dl>
+      {rows.length > SHOWN && (
+        <details>
+          <summary>{rows.length - SHOWN} more</summary>
+          <dl>{rows.slice(SHOWN).map((row, index) => line(row, SHOWN + index))}</dl>
+        </details>
+      )}
+      {unchanged > 0 && rows.some((row) => row.before !== undefined && row.after !== undefined) && (
+        <small className="muted">
+          {unchanged} other {unchanged === 1 ? "field" : "fields"} unchanged
+        </small>
+      )}
+    </div>
   );
 }
 
@@ -49,12 +88,23 @@ export default async function AuditPage({
     query.action = {
       $regex: `^(${AUDIT_GROUPS[group].prefixes.map(escapeRegex).join("|")})`,
     };
-  if (params.q) {
+  if (params.q?.trim()) {
     const text = params.q.trim().slice(0, 80);
     const term = new RegExp(escapeRegex(text), "i");
-    // people search in words ("stock"), the log stores codes ("inventory.adjust")
-    const codes = (await AuditLog.distinct("action")).filter((code: string) => term.test(auditLabel(code)));
-    query.$or = [{ action: term }, { target: term }, { action: { $in: codes } }];
+    // people search in words ("stock") and by what they know ("crayons", an order number, a name); the log
+    // stores codes ("inventory.adjust") and record ids
+    const [codes, found] = await Promise.all([
+      AuditLog.distinct("action").then((all: string[]) => all.filter((code) => term.test(auditLabel(code)))),
+      auditSearch(text),
+    ]);
+    query.$or = [
+      { action: term },
+      { target: term },
+      { action: { $in: codes } },
+      { target: { $in: found.targets } },
+      { actorId: { $in: found.people } },
+      ...DETAIL_TEXT.map((path) => ({ [path]: term })),
+    ];
   }
   const from = params.from ? new Date(`${params.from}T00:00:00+05:30`) : null;
   const to = params.to ? new Date(`${params.to}T23:59:59.999+05:30`) : null;
@@ -69,6 +119,11 @@ export default async function AuditPage({
       .select("name roles"),
     AuditLog.countDocuments(query),
   ]);
+  // the records the entries point at and the ids in their details, by name: one lookup for the page
+  const records = await auditRecords(events.flatMap((event) => [event.target ?? "", ...auditDetailIds(event.details)]));
+  const nameOf = (id: string) => records.get(id)?.name;
+  const changes = new Map(events.map((event) => [String(event._id), auditRows(event.details, nameOf, event.action)]));
+  const record = (event: (typeof events)[number]): AuditRecord | undefined => (event.target ? records.get(event.target) : undefined);
   const filtered = Boolean(group || params.q || params.actor || validFrom || validTo);
   const keep = (extra: Record<string, string>) =>
     `/super-admin/audit?${new URLSearchParams(
@@ -99,8 +154,8 @@ export default async function AuditPage({
       <FilterBar label="Filter the audit trail" submitLabel="Filter" clearHref="/super-admin/audit">
         {group && <input type="hidden" name="type" value={group} />}
         <label>
-          Search <small>an action in words, or an order or record id</small>
-          <input name="q" defaultValue={params.q} maxLength={80} />
+          Search <small>a product, pack, order number, person or action</small>
+          <input name="q" defaultValue={params.q} maxLength={80} placeholder="Crayons, 00042, Priya, stock" />
         </label>
         <label>
           Team member
@@ -150,18 +205,31 @@ export default async function AuditPage({
               </span>
             ),
           },
-          { header: "Record", cell: (event) => (event.target ? <code>{event.target}</code> : "—") },
           {
-            header: "Details",
-            cell: (event) =>
-              event.details ? (
-                <details className="audit-details">
-                  <summary>Show</summary>
-                  <pre>{JSON.stringify(redact(event.details), null, 2)}</pre>
-                </details>
-              ) : (
-                "—"
-              ),
+            header: "Record",
+            cell: (event) => {
+              const found = record(event);
+              if (!found) return event.target ? <code>{event.target}</code> : "—";
+              return (
+                <span className="audit-record">
+                  {found.href ? <Link href={found.href}>{found.name}</Link> : <strong>{found.name}</strong>}
+                  <small>{found.kind}</small>
+                </span>
+              );
+            },
+            text: (event) => {
+              const found = record(event);
+              return found ? `${found.kind}: ${found.name}` : (event.target ?? "");
+            },
+          },
+          {
+            header: "What changed",
+            cell: (event) => <Changes {...changes.get(String(event._id))!} />,
+            text: (event) =>
+              changes
+                .get(String(event._id))!
+                .rows.map((row) => `${row.label}: ${row.value ?? [row.before, row.after].filter((part) => part !== undefined).join(" → ")}`)
+                .join("; "),
           },
         ]}
         empty={
