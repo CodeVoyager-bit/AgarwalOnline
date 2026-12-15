@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, writeFileSync } from "node:fs";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
-import { User, Product, ProductVariant, InventoryItem } from "../../src/lib/db/models";
+import { AuditLog, User, Product, ProductVariant, InventoryItem } from "../../src/lib/db/models";
 import { ShoppingList } from "../../src/lib/lists/models";
 import { Address, CartLine, Order } from "../../src/lib/commerce/models";
 import { ChatConversation } from "../../src/lib/chat/models";
@@ -221,6 +221,19 @@ test.beforeAll(async () => {
   await Order.updateOne({ _id: billed._id }, { $set: { billShareToken: billCode } });
   samples["/b/[code]"] = `/b/${billCode}`;
   samples["/super-admin/schools/[id]"] = `/super-admin/schools/${school._id}`;
+  // an audit entry with a long product name, a price change and an order number, on its own page
+  const pack = (await ProductVariant.findOne({ productId: product._id }))!;
+  const entry = await AuditLog.create({
+    actorId: owner._id,
+    action: "variant.update",
+    target: String(pack._id),
+    details: {
+      order: order!.number,
+      before: { label: pack.label, pricePaise: 4500, maxQuantity: 10, active: true },
+      after: { label: `${pack.label} (family size, with a much longer name than usual)`, pricePaise: 5000, maxQuantity: 100, active: true },
+    },
+  });
+  samples["/super-admin/audit/[id]"] = `/super-admin/audit/${entry._id}`;
   // a family with a child, and the demo orders in its spend, so /account/family has every part
   const home = await Family.create({
     name: "Sharma family",
