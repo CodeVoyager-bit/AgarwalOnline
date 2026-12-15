@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import mongoose from "mongoose";
-import { auditDetailIds, auditRows, fieldLabel } from "../src/lib/audit-details";
+import { auditDetailRefs, auditRows, fieldLabel } from "../src/lib/audit-details";
 import { formatPrice } from "../src/lib/display";
 
 const PACK = new mongoose.Types.ObjectId();
-const names = (id: string) => (id === String(PACK) ? "Wax Crayons · Pack of 12 colours" : undefined);
+const NAMED = {
+  [String(PACK)]: { name: "Wax Crayons · Pack of 12 colours", href: "/admin/products/p1" },
+  "AGS-20261214-00042": { name: "AGS-20261214-00042", href: "/admin/orders/o1" },
+};
+const names = (key: string) => NAMED[key];
 
 describe("audit trail details in the shop's words", () => {
   it("lists only what changed in a pack, and counts what stayed the same", () => {
@@ -29,7 +33,7 @@ describe("audit trail details in the shop's words", () => {
       names,
     );
     expect(rows).toEqual([
-      { label: "Pack", value: "Wax Crayons · Pack of 12 colours" },
+      { label: "Pack", value: "Wax Crayons · Pack of 12 colours", links: { value: "/admin/products/p1" } },
       { label: "Price", before: formatPrice(4500), after: formatPrice(5000) },
     ]);
   });
@@ -73,8 +77,19 @@ describe("audit trail details in the shop's words", () => {
     ]);
   });
 
-  it("finds the ids inside details, and names fields it has no word for", () => {
-    expect(auditDetailIds({ riderId: PACK, nested: { list: [String(PACK)] } })).toEqual([String(PACK), String(PACK)]);
+  it("links an order number to its order, and never links a hidden value", () => {
+    expect(auditRows({ order: "AGS-20261214-00042", code: String(PACK) }, names).rows).toEqual([
+      { label: "Order", value: "AGS-20261214-00042", links: { value: "/admin/orders/o1" } },
+      { label: "Code", value: "hidden" },
+    ]);
+  });
+
+  it("finds the ids and order numbers inside details, and names fields it has no word for", () => {
+    expect(auditDetailRefs({ riderId: PACK, nested: { list: [String(PACK)] }, order: "AGS-20261214-00042" })).toEqual([
+      String(PACK),
+      String(PACK),
+      "AGS-20261214-00042",
+    ]);
     expect(fieldLabel("schoolId")).toBe("School");
     expect(fieldLabel("discountPaise")).toBe("Discount");
     expect(fieldLabel("returnRequested")).toBe("Return requested");

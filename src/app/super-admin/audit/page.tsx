@@ -1,4 +1,3 @@
-import { pickedRole, type Role } from "@/lib/auth/permissions";
 import Link from "next/link";
 import mongoose from "mongoose";
 import { ScrollText } from "lucide-react";
@@ -10,65 +9,40 @@ import { FilterBar } from "@/components/filter-bar";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { When } from "@/components/when";
-import { auditRecords, auditSearch, escapeRegex, type AuditRecord } from "@/lib/audit-records";
-import { auditDetailIds, auditRows } from "@/lib/audit-details";
+import { auditRecords, auditSearch, escapeRegex, roleName } from "@/lib/audit-records";
+import { auditDetailRefs, auditRows, type AuditRow } from "@/lib/audit-details";
+import { ChangeText, RecordName } from "./audit-parts";
 export const metadata = { title: "Audit trail", robots: { index: false } };
-
-const ROLE_NAMES: Record<string, string> = {
-  "super-admin": "Owner",
-  tech: "Tech",
-  admin: "Admin",
-  delivery: "Delivery partner",
-  customer: "Customer",
-};
 
 // names and numbers an entry's details may hold, searched as typed (older entries point at records since deleted)
 const DETAIL_TEXT = ["name", "name.en", "number", "order", "billNumber", "area", "pin", "reason", "before.label", "after.label", "before.name", "before.name.en", "after.name", "after.name.en"].map(
   (path) => `details.${path}`,
 );
-// this many lines of an entry show at once; the rest open under "more"
-const SHOWN = 6;
+// a row shows this many lines of an entry; the entry's own page shows them all
+const SHOWN = 2;
+// facts that only repeat the record (its phone, its name) say least in a two-line glimpse
+const RESTATES = new Set(["Phone", "Email", "Name", "Order number", "Order", "Area", "PIN code", "Person"]);
+const rank = (row: AuditRow) => (row.value === undefined ? 0 : RESTATES.has(row.label) ? 2 : 1);
 
-/** What an entry changed, as "field: before → after" lines a shopkeeper can read. */
-function Changes({ rows, unchanged }: ReturnType<typeof auditRows>) {
+/** The first lines of what an entry changed, and a link to the rest on the entry's own page. */
+function Summary({ rows, unchanged, href }: ReturnType<typeof auditRows> & { href: string }) {
   if (!rows.length) return unchanged ? <small className="muted">Saved with nothing changed</small> : <>—</>;
-  const line = (row: (typeof rows)[number], index: number) => (
-    <div key={index}>
-      <dt>{row.label}</dt>
-      <dd>
-        {row.value ?? (
-          <>
-            {row.before !== undefined && (
-              <del>
-                <span className="sr-only">was </span>
-                {row.before}
-              </del>
-            )}
-            {row.before !== undefined && row.after !== undefined && <span aria-hidden="true"> → </span>}
-            {row.after !== undefined && (
-              <ins>
-                <span className="sr-only">{row.before !== undefined ? "now " : ""}</span>
-                {row.after}
-              </ins>
-            )}
-          </>
-        )}
-      </dd>
-    </div>
-  );
   return (
     <div className="audit-changes">
-      <dl>{rows.slice(0, SHOWN).map(line)}</dl>
+      <dl>
+        {[...rows].sort((a, b) => rank(a) - rank(b)).slice(0, SHOWN).map((row, index) => (
+          <div key={index}>
+            <dt>{row.label}</dt>
+            <dd>
+              <ChangeText row={row} />
+            </dd>
+          </div>
+        ))}
+      </dl>
       {rows.length > SHOWN && (
-        <details>
-          <summary>{rows.length - SHOWN} more</summary>
-          <dl>{rows.slice(SHOWN).map((row, index) => line(row, SHOWN + index))}</dl>
-        </details>
-      )}
-      {unchanged > 0 && rows.some((row) => row.before !== undefined && row.after !== undefined) && (
-        <small className="muted">
-          {unchanged} other {unchanged === 1 ? "field" : "fields"} unchanged
-        </small>
+        <Link href={href} className="audit-more">
+          See all {rows.length} details
+        </Link>
       )}
     </div>
   );
@@ -113,17 +87,19 @@ export default async function AuditPage({
   if (validFrom || validTo)
     query.at = { ...(validFrom ? { $gte: validFrom } : {}), ...(validTo ? { $lte: validTo } : {}) };
   const [events, actors, total] = await Promise.all([
-    AuditLog.find(query).sort({ at: -1 }).limit(200).populate("actorId", "name email roles"),
+    AuditLog.find(query).sort({ at: -1 }).limit(200),
     User.find({ roles: { $in: ["delivery", "admin", "super-admin"] } })
       .sort({ name: 1 })
       .select("name roles"),
     AuditLog.countDocuments(query),
   ]);
-  // the records the entries point at and the ids in their details, by name: one lookup for the page
-  const records = await auditRecords(events.flatMap((event) => [event.target ?? "", ...auditDetailIds(event.details)]));
-  const nameOf = (id: string) => records.get(id)?.name;
-  const changes = new Map(events.map((event) => [String(event._id), auditRows(event.details, nameOf, event.action)]));
-  const record = (event: (typeof events)[number]): AuditRecord | undefined => (event.target ? records.get(event.target) : undefined);
+  // who acted, the records the entries point at and what their details name, with their pages: one lookup
+  const records = await auditRecords(
+    events.flatMap((event) => [String(event.actorId), event.target ?? "", ...auditDetailRefs(event.details)]),
+  );
+  const named = (key: string) => records.get(key);
+  const changes = new Map(events.map((event) => [String(event._id), auditRows(event.details, named, event.action)]));
+  const entry = (event: (typeof events)[number]) => `/super-admin/audit/${event._id}`;
   const filtered = Boolean(group || params.q || params.actor || validFrom || validTo);
   const keep = (extra: Record<string, string>) =>
     `/super-admin/audit?${new URLSearchParams(
@@ -163,7 +139,7 @@ export default async function AuditPage({
             <option value="">Everyone</option>
             {actors.map((actor) => (
               <option key={String(actor._id)} value={String(actor._id)}>
-                {actor.name} · {ROLE_NAMES[pickedRole(actor.roles as Role[]) ?? "customer"]}
+                {actor.name} · {roleName(actor.roles)}
               </option>
             ))}
           </select>
@@ -183,48 +159,37 @@ export default async function AuditPage({
         rows={events}
         rowKey={(event) => String(event._id)}
         columns={[
-          { header: "When", cell: (event) => <When at={event.at} /> },
-          {
-            header: "Who",
-            cell: (event) => {
-              const actor = event.actorId as unknown as { name?: string; roles?: string[] } | null;
-              return (
-                <span className="audit-who">
-                  <strong>{actor?.name ?? "System"}</strong>
-                  {actor?.roles && <small>{ROLE_NAMES[pickedRole(actor.roles as Role[]) ?? "customer"]}</small>}
-                </span>
-              );
-            },
-          },
           {
             header: "What happened",
             cell: (event) => (
               <span className="audit-what">
-                <strong>{auditLabel(event.action)}</strong>
+                <Link href={entry(event)}>{auditLabel(event.action)}</Link>
                 <code>{event.action}</code>
               </span>
             ),
+            text: (event) => `${auditLabel(event.action)} (${event.action})`,
+          },
+          { header: "When", cell: (event) => <When at={event.at} /> },
+          {
+            header: "Who",
+            cell: (event) => {
+              const who = named(String(event.actorId));
+              if (who) return <RecordName record={who} />;
+              return <strong>{event.actorId ? "A removed account" : "System"}</strong>;
+            },
+            text: (event) => named(String(event.actorId))?.name ?? (event.actorId ? "A removed account" : "System"),
           },
           {
             header: "Record",
-            cell: (event) => {
-              const found = record(event);
-              if (!found) return event.target ? <code>{event.target}</code> : "—";
-              return (
-                <span className="audit-record">
-                  {found.href ? <Link href={found.href}>{found.name}</Link> : <strong>{found.name}</strong>}
-                  <small>{found.kind}</small>
-                </span>
-              );
-            },
+            cell: (event) => <RecordName record={named(event.target ?? "")} fallback={event.target} />,
             text: (event) => {
-              const found = record(event);
+              const found = named(event.target ?? "");
               return found ? `${found.kind}: ${found.name}` : (event.target ?? "");
             },
           },
           {
             header: "What changed",
-            cell: (event) => <Changes {...changes.get(String(event._id))!} />,
+            cell: (event) => <Summary {...changes.get(String(event._id))!} href={entry(event)} />,
             text: (event) =>
               changes
                 .get(String(event._id))!

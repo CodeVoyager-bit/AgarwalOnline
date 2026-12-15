@@ -2322,9 +2322,15 @@ details.account-menu[open] > summary svg:last-child { transform: rotate(180deg);
 .audit-who strong, .audit-who small, .audit-what strong, .audit-what code, .audit-record small { display: block; }
 .audit-who small, .audit-record small { color: var(--muted); font-size: 0.78rem; }
 .audit-what strong { font-weight: 600; }
+/* every name in the trail opens its page: big enough to tap, and looking like a link outside tables too */
+:is(.audit-what, .audit-changes dd, .audit-before, .audit-after, .audit-entry dd) a, .audit-more {
+  display: inline-flex; align-items: center; min-height: 24px; overflow-wrap: break-word;
+}
+.audit-what a { font-weight: 600; }
+.audit-entry dd a { color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 :is(.audit-what, .record-history, .data-table td) code { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; overflow-wrap: anywhere; }
 /* the record an entry is about, by name, opening its page */
-.audit-record a, .audit-record strong { display: inline-flex; align-items: center; min-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.audit-record a, .audit-record strong { display: inline-flex; align-items: center; min-height: 24px; font-weight: 600; overflow-wrap: break-word; }
 /* what an entry changed: each field's name over its old value (struck through) → new value */
 .audit-changes { display: grid; gap: 6px; min-width: min(220px, 100%); max-width: 440px; }
 .audit-changes dl { display: grid; gap: 6px; margin: 0; }
@@ -2332,8 +2338,10 @@ details.account-menu[open] > summary svg:last-child { transform: rotate(180deg);
 .audit-changes dd { margin: 0; font-size: 0.88rem; overflow-wrap: anywhere; }
 .audit-changes del { color: var(--muted); }
 .audit-changes ins { font-weight: 700; text-decoration: none; }
-.audit-changes summary { display: flex; align-items: center; min-height: 24px; font-size: 0.85rem; cursor: pointer; }
-.audit-changes details > dl { margin-top: 6px; }
+.audit-more { font-size: 0.85rem; font-weight: 600; }
+/* an entry's own page: the old value quiet, the new one bold */
+.audit-before { color: var(--muted); }
+.audit-after { font-weight: 700; }
 .audit-filters label small { color: var(--muted); font-weight: 400; }
 
 /* Catalog tables and the product editor. */

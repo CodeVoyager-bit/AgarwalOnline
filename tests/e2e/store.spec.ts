@@ -357,9 +357,17 @@ test("Super Admin manages staff and reviews the audit trail", async ({
   await page.getByRole("main").getByLabel(/^Search a product/).fill("Picker Candidate");
   await expect(page).toHaveURL(/q=Picker/);
   const granted = page.getByRole("main").getByRole("row").filter({ hasText: "staff.grant" }).first();
-  await expect(granted.locator(".audit-record")).toContainText("Picker Candidate");
+  // who did it and to whom are both links: the owner to their team page, the new team member to theirs
+  await expect(granted.getByRole("link", { name: "Fictional Owner" })).toBeVisible();
+  await expect(granted.getByRole("link", { name: "Picker Candidate" })).toBeVisible();
   await expect(granted.locator(".audit-changes")).toContainText("Role");
   await expect(page.getByRole("main").locator("pre")).toHaveCount(0);
+  // the entry opens on its own page with every field it changed, old beside new
+  await granted.locator(".audit-what a").click();
+  await expect(page).toHaveURL(/\/super-admin\/audit\/[a-f\d]{24}$/);
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Audit trail" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Picker Candidate" }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByText("staff.grant", { exact: true })).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
