@@ -18,7 +18,7 @@ const OUTCOME: Record<ImportRow["outcome"], string> = {
  * Change for the packs that moved, upload it, check what each row will do, then apply. Every row
  * goes through the same change as the Add and Remove buttons, so what needs an owner still waits for one.
  */
-/** `owner`: their sheet has a purchase_price column too; staff aren't told it exists. */
+/** `owner`: their sheet also has purchase prices, Tally names, HSN codes and GST rates; staff aren't told they exist. */
 export function StockImport({ owner }: { owner: boolean }) {
   const router = useRouter();
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
@@ -73,8 +73,8 @@ export function StockImport({ owner }: { owner: boolean }) {
             <strong>alert_below</strong> (warn when fewer than this can be sold)
             {owner && (
               <>
-                {" "}
-                and <strong>purchase_price</strong> (₹ paid for one pack)
+                , <strong>purchase_price</strong> (₹ paid for one pack), <strong>tally_name</strong> (the item’s name in Tally) and the
+                product’s <strong>hsn</strong> and <strong>gst</strong> (like 18)
               </>
             )}
             .

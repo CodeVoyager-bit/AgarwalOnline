@@ -11,7 +11,8 @@ import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { AuditLog, User, Product, ProductVariant, InventoryItem } from "../../src/lib/db/models";
 import { ShoppingList } from "../../src/lib/lists/models";
-import { Address, CartLine, Order } from "../../src/lib/commerce/models";
+import { Address, CartLine, Order, SystemSetting } from "../../src/lib/commerce/models";
+import { istDate } from "../../src/lib/commerce/delivery";
 import { ChatConversation } from "../../src/lib/chat/models";
 import { QuoteBasket, QuoteRequest, School } from "../../src/lib/schools/models";
 import { istDatePlus, quoteTotals } from "../../src/lib/schools/quote-math";
@@ -35,6 +36,8 @@ const VIEWS: Record<string, string> = {
   "/catalog/shelf": "/catalog?category=stationery&in=work",
   // Settings with one section open (on a phone the list gives way to it): service areas, which holds a table
   "/super-admin/areas": "/super-admin#areas",
+  // and business details, with the Tally ledger names
+  "/super-admin/tax": "/super-admin#tax",
   // the rider's home has three tabs; the stops are the page itself
   "/delivery/cash": "/delivery?tab=cash",
   "/delivery/history": "/delivery?tab=history",
@@ -220,6 +223,38 @@ test.beforeAll(async () => {
   const billCode = "LayoutSampleBillLink0000"; // 24 characters, like a real one
   await Order.updateOne({ _id: billed._id }, { $set: { billShareToken: billCode } });
   samples["/b/[code]"] = `/b/${billCode}`;
+  // the Tally page with all it can hold: bills ready, waiting, in a file already, and one to type by hand
+  await SystemSetting.create({
+    key: "tally",
+    value: { startDate: istDate(new Date(Date.now() - 5 * 86400_000)), cash: "Cash", bank: "HDFC Bank Current Account", sales18: "Sales 18% Local", cgst18: "CGST 9%", sgst18: "SGST 9%" },
+  });
+  const [inTally, notInTally] = await ProductVariant.find({ productId: { $exists: true } }).sort({ sku: 1 }).limit(2);
+  await ProductVariant.updateOne({ _id: inTally._id }, { $set: { tallyName: "Notebook 192 Pages Single Line" } });
+  const tallyBill = (n: number, variantId: unknown, gstRatePercent: number | undefined, tally?: object) => ({
+    // not the demo customer's, whose pages would ask how these deliveries went
+    customerId: owner._id,
+    number: `AGS-20261227-9000${n}`,
+    idempotencyKey: `layout-tally-${n}`,
+    items: [
+      { variantId, name: "Classmate notebook, 192 pages, single line, pack of six", label: "Pack of 6", quantity: 2, pricePaise: 118000, linePaise: 236000, billed: { mrpPaise: 118000, gstRatePercent } },
+    ],
+    address: { name: "Asha Patil" },
+    paymentMethod: "cod",
+    paymentStatus: "paid",
+    orderStatus: "completed",
+    deliveryStatus: "delivered",
+    subtotalPaise: 236000,
+    deliveryPaise: 0,
+    totalPaise: 236000,
+    bill: { issuedAt: new Date(), seller: { legalName: "Agarwal Online", gstin: "27AAAAA0000A1Z5" } },
+    tally,
+  });
+  await Order.create([
+    tallyBill(1, inTally._id, 18),
+    tallyBill(2, notInTally._id, 5),
+    tallyBill(3, inTally._id, undefined),
+    tallyBill(4, inTally._id, 18, { fileAt: new Date(), number: "20261227-90004", totalPaise: 236000 }),
+  ]);
   samples["/super-admin/schools/[id]"] = `/super-admin/schools/${school._id}`;
   // an audit entry with a long product name, a price change and an order number, on its own page
   const pack = (await ProductVariant.findOne({ productId: product._id }))!;

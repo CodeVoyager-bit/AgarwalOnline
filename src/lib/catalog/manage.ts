@@ -386,3 +386,31 @@ export async function setPackCost(actorId: string, input: unknown) {
   await ProductVariant.updateOne({ _id: variant._id }, after === null ? { $unset: { costPaise: 1 } } : { $set: { costPaise: after } });
   await AuditLog.create({ actorId, action: "variant.cost", target: data.variantId, details: { before, after } });
 }
+
+/** The pack's stock item name in Tally, for the Tally file; a blank box clears it. Owners only. */
+export async function setTallyName(actorId: string, input: unknown) {
+  await authorize(actorId, "settings:write");
+  const data = z.object({ variantId: objectId, tallyName: optionalField(z.string().trim().max(120)) }).parse(input);
+  const variant = await ProductVariant.findOne({ _id: data.variantId, ...notDeleted }).select("tallyName");
+  if (!variant) throw Error("Pack not found.");
+  const before = variant.tallyName ?? null;
+  const after = data.tallyName ?? null;
+  if (before === after) return;
+  await ProductVariant.updateOne({ _id: variant._id }, after === null ? { $unset: { tallyName: 1 } } : { $set: { tallyName: after } });
+  await AuditLog.create({ actorId, action: "variant.tally-name", target: data.variantId, details: { before, after } });
+}
+
+/** A product's HSN code or GST rate on their own, from the owner's stock sheet; one that isn't given stays as it is. */
+export async function setProductTax(actorId: string, input: unknown) {
+  await authorize(actorId, "settings:write");
+  const { productId, ...given } = z
+    .object({ productId: objectId, hsnCode: hsnField.optional(), gstRatePercent: gstRateField.optional() })
+    .parse(input);
+  const after = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
+  const product = await Product.findOne({ _id: productId, ...notDeleted }).select("hsnCode gstRatePercent");
+  if (!product) throw Error("Product not found.");
+  if (Object.entries(after).every(([key, value]) => product.get(key) === value)) return;
+  const before = Object.fromEntries(Object.keys(after).map((key) => [key, product.get(key) ?? null]));
+  await Product.updateOne({ _id: productId }, { $set: after }, { runValidators: true });
+  await AuditLog.create({ actorId, action: "product.tax", target: productId, details: { before, after } });
+}

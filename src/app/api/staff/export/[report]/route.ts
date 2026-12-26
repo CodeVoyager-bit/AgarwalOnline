@@ -5,6 +5,8 @@ import { rateLimit } from "@/lib/auth/rate-limit";
 import { connectDB } from "@/lib/db/connect";
 import { Order } from "@/lib/commerce/models";
 import { lowStockRows, lowStockWorkbook } from "@/lib/inventory/low-stock";
+import { log } from "@/lib/logger";
+import { tallyFile } from "@/lib/tally/service";
 import { xlsx, xlsxName } from "@/lib/xlsx";
 import { shopSettings } from "@/lib/settings/shop";
 import { providerBillsFile } from "@/lib/commerce/provider-bills-report";
@@ -81,15 +83,36 @@ async function ordersFile(params: URLSearchParams) {
   ]);
 }
 
-const REPORTS: Record<string, { permission: Permission; title: string; build: (params: URLSearchParams, owner: boolean) => Promise<Uint8Array> }> = {
+/** A Tally file made before (?file=<when it was made>), as XML; a page to read instead when it can't be drawn whole. */
+async function tallyDownload(params: URLSearchParams, userId: string) {
+  const at = z.iso.datetime().safeParse(params.get("file"));
+  if (!at.success) return new Response("Not found", { status: 404, headers: noStore });
+  try {
+    const file = await tallyFile(userId, new Date(at.data));
+    if (!file) return new Response("Not found", { status: 404, headers: noStore });
+    return new Response(file.xml, {
+      headers: { ...noStore, "Content-Type": "application/xml", "Content-Disposition": `attachment; filename="${file.name}"` },
+    });
+  } catch (error) {
+    const known = error instanceof Error && error.message.startsWith("This file");
+    if (!known) log("error", "tally.download-error", { error });
+    const message = known ? error.message : "The file couldn’t be made. Please try again.";
+    return new Response(message, { status: 409, headers: { ...noStore, "Content-Type": "text/plain; charset=utf-8" } });
+  }
+}
+
+/** Each report builds an Excel file, or answers for itself when its file is another kind. */
+type Report = { permission: Permission; title: string; build: (params: URLSearchParams, owner: boolean, userId: string) => Promise<Uint8Array | Response> };
+const REPORTS: Record<string, Report> = {
   // purchase prices only in an owner's copy
   "low-stock": { permission: "inventory:adjust", title: "Low stock", build: async (_, owner) => lowStockWorkbook(await lowStockRows({ withCost: owner }), owner) },
   orders: { permission: "analytics:read", title: "Orders", build: ordersFile },
   // the bills providers gave in their own name in a month (?month=2026-11), for the CA
   "provider-bills": { permission: "analytics:read", title: "Provider bills", build: providerBillsFile },
+  tally: { permission: "settings:write", title: "Tally", build: (params, _, userId) => tallyDownload(params, userId) },
 };
 
-/** Excel downloads for staff: the low-stock report, the orders in a date range, and a month's provider bills. */
+/** Downloads for staff: the low-stock report, the orders in a date range, a month's provider bills, and the Tally files. */
 export async function GET(request: Request, { params }: { params: Promise<{ report: string }> }) {
   const { report } = await params;
   const spec = Object.hasOwn(REPORTS, report) ? REPORTS[report] : undefined;
@@ -103,7 +126,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ repo
     return new Response("Too many downloads. Wait a minute.", { status: 429, headers: noStore });
   }
   await connectDB();
-  const file = await spec.build(new URL(request.url).searchParams, hasPermission(user.roles, "settings:write"));
+  const file = await spec.build(new URL(request.url).searchParams, hasPermission(user.roles, "settings:write"), user.id);
+  if (file instanceof Response) return file;
   return new Response(new Uint8Array(file), {
     headers: {
       ...noStore,

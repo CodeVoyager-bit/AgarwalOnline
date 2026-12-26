@@ -68,7 +68,31 @@ describe.skipIf(!uri)("Stock from a spreadsheet", () => {
       ["NB-400", "Notebook", "400 pages", "0", "", "", "", ""],
     ]);
     // only an owner's sheet has purchase prices
-    expect(parseCsv(await stockSheet(owner))[0]).toContain("purchase_price");
+    expect(parseCsv(await stockSheet(owner))[0]).toEqual(expect.arrayContaining(["purchase_price", "tally_name", "hsn", "gst"]));
+  });
+
+  it("fills in Tally names, HSN codes and GST rates from an owner's sheet", async () => {
+    const taxed = (...rows: string[]) => ["sku,tally_name,hsn,gst", ...rows].join("\n");
+    expect((await planStockImport(admin, taxed("NB-100,Notebook 100,,"))).rows[0]).toMatchObject({ outcome: "error", message: expect.stringContaining("Only an owner") });
+    const text = taxed("NB-100,Notebook 100,902,18%", "NB-200,Notebook 200,,", "NB-400,,,");
+    const plan = await planStockImport(owner, text);
+    // Excel drops the 0 in front of an HSN code like 0902
+    expect(plan.rows.map((row) => [row.outcome, row.message])).toEqual([
+      ["apply", "Sets Tally name “Notebook 100”, HSN 0902 and GST 18%."],
+      ["apply", "Sets Tally name “Notebook 200”."],
+      ["same", "Nothing filled in."],
+    ]);
+    expect(await applyStockImport(owner, text)).toMatchObject({ applied: 2, failed: [] });
+    expect((await ProductVariant.findOne({ sku: "NB-200" })).tallyName).toBe("Notebook 200");
+    expect(await Product.findOne({ slug: "notebook" })).toMatchObject({ hsnCode: "0902", gstRatePercent: 18 });
+    expect(await AuditLog.countDocuments({ action: "product.tax" })).toBe(1);
+    // downloaded and sent back as it is, nothing changes
+    expect((await planStockImport(owner, await stockSheet(owner))).rows.every((row) => row.outcome === "same")).toBe(true);
+    // one pack's row can change the product's rate, but two can't ask for different ones
+    const clash = await planStockImport(owner, taxed("NB-100,,,5", "NB-200,,,18", "NB-400,,,0"));
+    expect(clash.rows.map((row) => row.outcome)).toEqual(["apply", "same", "error"]);
+    const wrong = await planStockImport(owner, taxed("NB-100,,48,", "NB-200,,,12", "NB-400,,,abc"));
+    expect(wrong.rows.map((row) => row.message)).toEqual(["HSN code is 4, 6 or 8 digits.", "GST must be one of 0, 5, 18, 40.", "GST must be one of 0, 5, 18, 40."]);
   });
 
   it("sets alert levels for staff and purchase prices for owners only", async () => {
@@ -133,8 +157,8 @@ describe.skipIf(!uri)("Stock from a spreadsheet", () => {
     expect((await planStockImport(admin, "product,price\nNotebook,30")).problem).toMatch(/“sku” column/);
     expect((await planStockImport(admin, "sku,product\nNB-100,Notebook")).problem).toMatch(/“count” or a “change”/);
     expect((await planStockImport(admin, "sku,count")).problem).toMatch(/no rows/);
-    const huge = ["sku,change", ...Array.from({ length: 501 }, (_, i) => `X-${i},1`)].join("\n");
-    expect((await planStockImport(admin, huge)).problem).toMatch(/up to 500 packs/);
+    const huge = ["sku,change", ...Array.from({ length: 2001 }, (_, i) => `X-${i},1`)].join("\n");
+    expect((await planStockImport(admin, huge)).problem).toMatch(/up to 2000 packs/);
   });
 
   it("applies the sheet through the normal stock change, so big changes wait for an owner", async () => {

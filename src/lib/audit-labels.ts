@@ -67,10 +67,14 @@ const LABELS: Record<string, string> = {
   "variant.update": "Changed a pack",
   "variant.school-price": "Set a school price",
   "variant.cost": "Changed a pack's cost price",
+  "variant.tally-name": "Changed a pack's name in Tally",
+  "product.tax": "Changed a product's HSN code or GST rate",
   "inventory.alert-level": "Changed a pack's low-stock alert",
   "product.photos.update": "Changed a product's photos",
   "stock-report.schedule": "Changed when the low-stock report is sent",
   "tax-details.update": "Changed the business and tax details",
+  "tally.settings": "Changed the Tally ledger names",
+  "tally.file": "Made a file for Tally",
   "customize.bill": "Changed how bills look",
   "customize.slip": "Changed how packing slips look",
   "customize.quotation": "Changed the quotation settings",
@@ -126,7 +130,7 @@ export const AUDIT_GROUPS = {
   schools: { label: "Schools & quotations", prefixes: ["school.", "quote."] },
   team: {
     label: "Team & settings",
-    prefixes: ["staff.", "service-area.", "delivery-rules.", "delivery-slot.", "search-synonym.", "profile.", "tax-details.", "customize."],
+    prefixes: ["staff.", "service-area.", "delivery-rules.", "delivery-slot.", "search-synonym.", "profile.", "tax-details.", "tally.", "customize."],
   },
 } as const;
 export type AuditGroup = keyof typeof AUDIT_GROUPS;

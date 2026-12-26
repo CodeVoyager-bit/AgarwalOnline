@@ -55,6 +55,9 @@ const COLUMNS = {
   reason: ["reason", "note", "notes"],
   alert: ["alert below", "alert", "alert level", "low stock alert"],
   cost: ["purchase price", "cost", "cost price", "bought at"],
+  tally: ["tally name", "tally", "name in tally"],
+  hsn: ["hsn", "hsn code"],
+  gst: ["gst", "gst rate", "gst %"],
 } as const;
 export type Column = keyof typeof COLUMNS;
 

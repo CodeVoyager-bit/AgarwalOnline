@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Bell, ChevronRight, Eye, type LucideIcon, Minus, Pencil, Plus, Receipt, School, Tag } from "lucide-react";
+import { Bell, BookOpenText, ChevronRight, Eye, type LucideIcon, Minus, Pencil, Plus, Receipt, School, Tag } from "lucide-react";
 import { ActionForm } from "./action-form";
 import { DeleteRow } from "./delete-row";
 import { MoneyInput } from "./money-input";
@@ -16,6 +16,7 @@ type Pack = {
   pricePaise: number;
   mrpPaise: number;
   costPaise?: number;
+  tallyName?: string;
   schoolPricePaise?: number;
   maxQuantity: number;
   active?: boolean;
@@ -168,6 +169,18 @@ export function PackCard({
                 defaultValue={pack.schoolPricePaise ? pack.schoolPricePaise / 100 : undefined}
                 required={false}
               />
+            </label>
+          </ActionForm>
+        </PackSetting>
+      )}
+      {owner && (
+        <PackSetting group={group} icon={BookOpenText} name="Name in Tally" value={pack.tallyName || "Not set"}>
+          <ActionForm action={catalogManagementAction} submit="Save Tally name">
+            <input type="hidden" name="operation" value="tally-name" />
+            <input type="hidden" name="variantId" value={id} />
+            <label>
+              Stock item name in Tally <small>Exactly as it is in Tally. Bills with this pack can’t go into the Tally file without it.</small>
+              <input name="tallyName" defaultValue={pack.tallyName ?? ""} maxLength={120} autoComplete="off" spellCheck={false} />
             </label>
           </ActionForm>
         </PackSetting>

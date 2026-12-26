@@ -248,6 +248,16 @@ const settings: FinderEntry[] = [
     keywordsMr: ["तक्रार", "अधिकारी", "संपर्क"],
   },
   {
+    id: "settings.tally-ledgers",
+    kind: "setting",
+    title: { en: "Ledger names in Tally", mr: "टॅलीतील लेजरची नावे" },
+    hint: TAX,
+    href: "/super-admin#tally-ledgers",
+    permission: "settings:write",
+    keywords: ["tally", "ledger", "sales ledger", "cgst", "sgst", "bank ledger", "cash ledger", "accounts"],
+    keywordsMr: ["टॅली", "लेजर", "हिशोब"],
+  },
+  {
     id: "settings.quote-terms",
     kind: "setting",
     title: { en: "Quotation terms", mr: "कोटेशनच्या अटी" },
@@ -558,6 +568,10 @@ const pageWords: Record<StaffNavKey, { keywords: string[]; keywordsMr: string[] 
   refunds: { keywords: ["refund", "money back"], keywordsMr: ["रिफंड"] },
   offers: { keywords: ["coupon", "discount", "promo", "offer", "sale"], keywordsMr: ["सवलत", "कूपन"] },
   analytics: { keywords: ["sales", "report", "numbers", "chart", "revenue", "best sellers"], keywordsMr: ["विक्री", "आकडे"] },
+  tally: {
+    keywords: ["tally", "tally prime", "tallyprime", "accounts", "accounting", "gst", "gstr", "voucher", "xml", "import", "ca", "bills for tally"],
+    keywordsMr: ["टॅली", "हिशोब", "जीएसटी"],
+  },
   schools: { keywords: ["school", "representative", "join link"], keywordsMr: ["शाळा"] },
   quotations: { keywords: ["quote", "quotation", "school order", "pricing"], keywordsMr: ["कोटेशन", "शाळा"] },
   marketplace: { keywords: ["school shop", "school marketplace", "shop for a school", "school basket", "school prices"], keywordsMr: ["शाळा", "दुकान"] },

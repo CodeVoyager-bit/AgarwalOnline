@@ -142,6 +142,8 @@ const orderSchema = new Schema(
     },
     // bills of the providers that bill their items in their own name (bill-split.ts)
     providerBills: { type: [providerBillSchema], default: undefined },
+    // set once Agarwal's bill has gone into a Tally file (lib/tally): when, and the bill as it was then
+    tally: { fileAt: Date, number: String, totalPaise: Number },
     // the long secret code of the view-only bill link (/b/<code>), made the first time a bill is shared
     billShareToken: String,
     // orders placed for a chosen time slot, before 29 November 2026, still carry it; there are no slots now
@@ -243,6 +245,9 @@ orderSchema.index({ "items.variantId": 1, createdAt: -1 });
 orderSchema.index({ billShareToken: 1 }, { unique: true, sparse: true });
 // the monthly "Provider bills" export for the CA
 orderSchema.index({ "providerBills.issuedAt": 1 }, { sparse: true });
+// the Tally page: bills since the start date, and the bills in each file made
+orderSchema.index({ "bill.issuedAt": 1 }, { sparse: true });
+orderSchema.index({ "tally.fileAt": 1 }, { sparse: true });
 const reservationSchema = new Schema(
   {
     orderId: ref("Order"),

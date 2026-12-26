@@ -49,6 +49,9 @@ const LABELS: Record<string, string> = {
   cutoffHour: "Same-day cut-off hour",
   gstRate: "GST rate",
   hsn: "HSN code",
+  hsnCode: "HSN code",
+  gstRatePercent: "GST rate (%)",
+  tallyName: "Name in Tally",
   mr: "Marathi",
   en: "English",
   schoolPricePaise: "School price",
@@ -57,6 +60,7 @@ const LABELS: Record<string, string> = {
 /** Actions that store a bare before and after: the field it was, so it reads (and is priced) as that field. */
 const BARE: Record<string, string> = {
   "variant.cost": "costPaise",
+  "variant.tally-name": "tallyName",
   "variant.school-price": "schoolPricePaise",
   "inventory.alert-level": "alertBelow",
   "product.show": "status",

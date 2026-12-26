@@ -187,6 +187,8 @@ const variantSchema = new Schema(
      * "+costPaise", so no page, list or shopper's browser gets it by accident.
      */
     costPaise: { type: Number, min: 0, validate: Number.isSafeInteger, select: false },
+    /** The stock item's name in the owner's Tally, exactly as typed there; the Tally file needs it (lib/tally). */
+    tallyName: { type: String, maxlength: 120 },
     /** Set when it was deleted: kept for past orders, gone from everywhere else (catalog/deleted.ts). */
     deletedAt: Date,
   },

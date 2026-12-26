@@ -15,6 +15,7 @@ export type StaffNavKey =
   | "refunds"
   | "offers"
   | "analytics"
+  | "tally"
   | "schools"
   | "quotations"
   | "marketplace"
@@ -77,6 +78,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { key: "refunds", href: "/super-admin/refunds", permission: "refund:write" },
       { key: "offers", href: "/super-admin/promotions", permission: "promotion:write" },
       { key: "analytics", href: "/admin/analytics", permission: "analytics:read" },
+      { key: "tally", href: "/super-admin/tally", permission: "settings:write" },
     ],
   },
   {
