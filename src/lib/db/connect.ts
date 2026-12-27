@@ -173,7 +173,19 @@ function authIndexes(db: ReturnType<MongoClient["db"]>) {
     db.collection("authAccounts").createIndex({ providerId: 1, accountId: 1 }),
     db.collection("authVerifications").createIndex({ identifier: 1 }),
     db.collection("authRateLimits").createIndex({ key: 1 }),
+    dropPlainEmailIndex(db),
   ]);
+}
+
+/**
+ * Better Auth 1.7.30 (live since 15 December 2026) made a unique index on every account's email, counting "no
+ * email" as an email, so the second person to delete their account was refused. It no longer makes that one
+ * (auth/better-auth.ts); this takes away the one it left. Emails stay unique by the index in db/models.ts.
+ */
+async function dropPlainEmailIndex(db: ReturnType<MongoClient["db"]>) {
+  const users = db.collection("users");
+  const made = await users.indexes().catch(() => []);
+  if (made.some((index) => index.name === "users_email_uidx" && !index.partialFilterExpression)) await users.dropIndex("users_email_uidx");
 }
 
 /**

@@ -99,6 +99,10 @@ function buildAuth() {
     user: {
       modelName: "users",
       additionalFields: {
+        // Accounts can be without an email: staff make them by number, and deleting an account removes it. Since
+        // 1.7.30 Better Auth builds its own unique index on it; said to be optional, that index is the same as
+        // ours (db/models.ts). Otherwise a second account without an email is refused as a duplicate.
+        email: { type: "string", required: false, unique: true },
         // everyone is a customer; staff carry one extra role, granted only from the Super Admin page
         roles: {
           type: "string[]",

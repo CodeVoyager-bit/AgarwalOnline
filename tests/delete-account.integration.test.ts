@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import { connectDB } from "../src/lib/db/connect";
 import { AuditLog, User } from "../src/lib/db/models";
 import { Address, CartLine, Order } from "../src/lib/commerce/models";
 import { Notification, WishlistItem } from "../src/lib/engagement/models";
 import { Family } from "../src/lib/family/models";
+import { getAuth } from "../src/lib/auth/better-auth";
 import { deleteAccount, deleteBlocker, DeleteBlocked } from "../src/lib/profile/delete-account";
 
 const uri = process.env.TEST_MONGODB_URI;
@@ -12,7 +13,14 @@ describe.skipIf(!uri)("Deleting your own account", () => {
   beforeAll(async () => {
     if (!uri?.includes("/ags_test")) throw Error("Isolated DB required");
     Object.assign(process.env, { MONGODB_URI: uri, APP_ORIGIN: "http://127.0.0.1:3000", AUTH_SECRET: "test-secret-".repeat(4) });
+    // what the login library left in the live database: connecting takes it away
+    const direct = await mongoose.createConnection(uri).asPromise();
+    await direct.collection("users").createIndex({ email: 1 }, { name: "users_email_uidx", unique: true });
+    await direct.close();
     await connectDB();
+    await vi.waitFor(async () =>
+      expect((await mongoose.connection.collection("users").indexes()).find((index) => index.name === "users_email_uidx" && !index.partialFilterExpression)).toBeUndefined(),
+    );
   });
   beforeEach(async () => {
     for (const m of Object.values(mongoose.models)) await m.deleteMany({});
@@ -37,6 +45,24 @@ describe.skipIf(!uri)("Deleting your own account", () => {
       deliveryStatus: "delivered",
       ...extra,
     });
+
+  it("works for the second person too: accounts without an email don't clash", async () => {
+    // the login library makes its own indexes when it starts, the phone's right after the email's
+    getAuth();
+    await vi.waitFor(
+      async () => expect((await mongoose.connection.collection("users").indexes()).map((index) => index.name)).toContain("users_phone_uidx"),
+      { timeout: 10000 },
+    );
+    await new Promise((done) => setTimeout(done, 500));
+
+    const [one, two] = [await customer(), await customer({ phone: "9000000072", email: "second@example.com" })];
+    await deleteAccount(String(one._id));
+    await deleteAccount(String(two._id));
+    expect(await User.countDocuments({ active: false, email: { $exists: false } })).toBe(2);
+    // two accounts still can't have the same email
+    await customer();
+    await expect(customer({ phone: "9000000073" })).rejects.toThrow(/duplicate key/);
+  });
 
   it("removes what is theirs, keeps the bills, and leaves no name, number or email", async () => {
     const user = await customer();
