@@ -247,7 +247,12 @@ test.describe("desktop", () => {
 
   test("an admin only finds what they may open", async ({ page }) => {
     await signIn(page, ADMIN);
-    await expect(page.getByRole("navigation", { name: "Staff workspace" }).getByRole("button", { name: /^Setup/ })).toHaveCount(0);
+    const menu = page.getByRole("navigation", { name: "Staff workspace" });
+    // of Setup, admins get the PIN codes and none of the owner's pages; the Tally files are the owner's too
+    const setup = menu.locator(".workspace-group", { has: page.getByRole("button", { name: /^Setup/ }) });
+    await setup.getByRole("button").click();
+    await expect(setup.getByRole("link")).toHaveText(["Delivery PIN codes"]);
+    await expect(menu.getByRole("link", { name: "Tally" })).toHaveCount(0);
     // the shop's own GSTIN and tax details are the owner's; a provider's GSTIN is on Providers, which admins may open
     await finder(page).fill("gstin");
     await expect(page.getByRole("option").first()).toContainText("Providers");
