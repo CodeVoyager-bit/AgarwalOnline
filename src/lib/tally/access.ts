@@ -26,10 +26,11 @@ export async function giveTallyAccess(actorId: string, input: unknown) {
   if (person && mayUseTally(person)) return { name: person.name as string, created: false };
   if (!person && !data.name) throw Error("No account has this number yet. Type their name too, and we’ll make one.");
   const tallyAccessAt = new Date();
-  // no password: the first time they sign in, a code to this number lets them choose one
+  // no password: the first time they sign in, a code to this number lets them choose one. The stand-in email is
+  // the one every account made by phone gets; without it a second account with no email is refused as a duplicate.
   const given = person
     ? await User.findByIdAndUpdate(person._id, { $set: { tallyAccessAt } }, { returnDocument: "after" })
-    : await User.create({ name: data.name, phone: data.phone, tallyAccessAt });
+    : await User.create({ name: data.name, phone: data.phone, email: `${data.phone}@phone.ags.invalid`, tallyAccessAt });
   await AuditLog.create({
     actorId,
     action: "tally.access-give",

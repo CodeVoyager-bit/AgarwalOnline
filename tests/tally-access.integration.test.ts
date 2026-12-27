@@ -81,6 +81,11 @@ describe.skipIf(!uri)("Who may open Tally", () => {
     const made = (await User.findOne({ phone: "9000000710" }).select("+passwordHash"))!;
     expect([made.roles, made.passwordHash, made.active]).toEqual([["customer"], undefined, true]);
     await tallyUser(String(made._id));
+    // and for the next one: the sign-in library's own index allows only one account without an email
+    await User.collection.createIndex({ email: 1 }, { unique: true, name: "users_email_uidx" });
+    await User.create({ name: "Deleted customer", active: false });
+    expect(await giveTallyAccess(owner, { phone: "9000000711", name: "Second Accountant" })).toEqual({ name: "Second Accountant", created: true });
+    await User.collection.dropIndex("users_email_uidx");
   });
 
   it("can only be given or taken away by an owner", async () => {
