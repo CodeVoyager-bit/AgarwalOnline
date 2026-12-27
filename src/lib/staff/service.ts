@@ -218,6 +218,7 @@ export async function updateStaff(actorId: string, input: unknown) {
     ? await hashStaffPassword(data.password)
     : undefined;
   let released = 0;
+  let tally = false;
   await mongoose.connection.transaction(async (session) => {
     released = 0;
     const staff = await User.findOne({
@@ -258,6 +259,7 @@ export async function updateStaff(actorId: string, input: unknown) {
     if (data.email) staff.email = data.email;
     if (data.phone) staff.phone = data.phone;
     staff.roles = rolesFor(nextRole);
+    tally = data.active && Boolean(currentRole) && !nextRole && Boolean(staff.tallyAccessAt);
     staff.active = data.active;
     await staff.save({ session });
     if (passwordHash)
@@ -289,5 +291,6 @@ export async function updateStaff(actorId: string, input: unknown) {
       { session },
     );
   });
-  return { released };
+  /** `tally`: no longer staff, but Tally was given apart from the role and stays until it is taken away. */
+  return { released, tally };
 }

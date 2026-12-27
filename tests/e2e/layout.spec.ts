@@ -19,6 +19,7 @@ import { istDatePlus, quoteTotals } from "../../src/lib/schools/quote-math";
 import { DEFAULT_TAX_PROFILE } from "../../src/lib/tax/gst";
 import { Family, SchoolKit } from "../../src/lib/family/models";
 import { OrderFeedback } from "../../src/lib/feedback/models";
+import { tallyOrigin } from "../../src/lib/tally/site";
 
 const uri = "mongodb://127.0.0.1:27028/ags_test_e2e?replicaSet=ags-local";
 const out = process.env.SHOT_DIR;
@@ -28,7 +29,10 @@ const EMAILS = {
   delivery: "delivery@demo.ags.test",
   owner: "super-admin@demo.ags.test",
 };
-type Who = keyof typeof EMAILS | "guest";
+/** "tally" is the owner signed in on the Tally address. */
+type Who = keyof typeof EMAILS | "guest" | "tally";
+/** src/app/tally is served at tally.localhost, without the /tally in front. */
+const TALLY = tallyOrigin(process.env.E2E_ORIGIN ?? "http://127.0.0.1:3002");
 
 /** Views of one page that lay out differently enough to check on their own: a name, and its address. */
 const VIEWS: Record<string, string> = {
@@ -36,11 +40,13 @@ const VIEWS: Record<string, string> = {
   "/catalog/shelf": "/catalog?category=stationery&in=work",
   // Settings with one section open (on a phone the list gives way to it): service areas, which holds a table
   "/super-admin/areas": "/super-admin#areas",
-  // and business details, with the Tally ledger names
   "/super-admin/tax": "/super-admin#tax",
   // the rider's home has three tabs; the stops are the page itself
   "/delivery/cash": "/delivery?tab=cash",
   "/delivery/history": "/delivery?tab=history",
+  // the Tally address's own sign-in, and all its items instead of the unnamed ones
+  "/tally/guest": `${TALLY}/login`,
+  "/tally/names/all": `${TALLY}/names?show=all`,
 };
 // ONLY=/catalog,/catalog/shelf checks just those: a quick look while working on a page
 const only = process.env.ONLY?.split(",");
@@ -54,6 +60,7 @@ const routes = [
   .sort();
 
 function whoFor(route: string): Who {
+  if (route.startsWith("/tally")) return route.endsWith("/guest") ? "guest" : "tally";
   if (route.startsWith("/admin") || route.startsWith("/super-admin")) return "owner";
   if (route.startsWith("/delivery")) return "delivery";
   // the demo customer represents the seeded school
@@ -255,6 +262,7 @@ test.beforeAll(async () => {
     tallyBill(3, inTally._id, undefined),
     tallyBill(4, inTally._id, 18, { fileAt: new Date(), number: "20261227-90004", totalPaise: 236000 }),
   ]);
+  samples["/tally/bills/[id]"] = `/tally/bills/${(await Order.findOne({ idempotencyKey: "layout-tally-3" }))!._id}`;
   samples["/super-admin/schools/[id]"] = `/super-admin/schools/${school._id}`;
   // an audit entry with a long product name, a price change and an order number, on its own page
   const pack = (await ProductVariant.findOne({ productId: product._id }))!;
@@ -326,13 +334,13 @@ function listen(page: Page) {
 async function signedIn(browser: Browser, who: Who, use: TestInfo["project"]["use"]): Promise<Page> {
   const { baseURL, viewport, isMobile, hasTouch, userAgent, deviceScaleFactor } = use;
   const page = await (
-    await browser.newContext({ baseURL, viewport, isMobile, hasTouch, userAgent, deviceScaleFactor })
+    await browser.newContext({ baseURL: who === "tally" ? TALLY : baseURL, viewport, isMobile, hasTouch, userAgent, deviceScaleFactor })
   ).newPage();
   if (out) listen(page);
   if (who === "guest") return page;
   await page.goto("/login");
   await page.getByRole("button", { name: "Email", exact: true }).click();
-  await page.getByLabel("Email address").fill(EMAILS[who]);
+  await page.getByLabel("Email address").fill(EMAILS[who === "tally" ? "owner" : who]);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in with email" }).click();
   await page.waitForURL((url) => url.pathname !== "/login", { timeout: 30_000 });
@@ -453,7 +461,9 @@ test("every page holds its layout", async ({ browser }, info) => {
   const report: Record<string, string[]> = {};
   const links = new Map<string, { who: Who; from: string }>();
   for (const route of routes) {
-    const path = VIEWS[route] ?? (route.includes("[") ? samples[route] : route);
+    const inside = route.includes("[") ? samples[route] : route;
+    // a Tally page's address has no /tally in front
+    const path = VIEWS[route] ?? (route.startsWith("/tally") ? inside?.replace("/tally", "") || "/" : inside);
     if (!path) {
       report[route] = ["dynamic segment without a sample: add one in layout.spec.ts"];
       continue;

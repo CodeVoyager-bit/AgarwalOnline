@@ -27,6 +27,8 @@ import { getEnv } from "@/lib/env";
 import { shopSettings } from "@/lib/settings/shop";
 import { cornerVars, themeOf, themeVars } from "@/lib/settings/themes";
 import { Analytics } from "@/components/analytics";
+import { TallyFrame, tallyMetadata } from "@/components/tally-frame";
+import { onTallySite } from "@/lib/tally/host";
 
 const display = localFont({
   src: "../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2",
@@ -39,6 +41,7 @@ const display = localFont({
 // title and description from Customize → Shop front
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
+  if (await onTallySite()) return tallyMetadata();
   const front = await shopSettings("storefront");
   return {
     // resolves the relative canonical and share-image links pages set
@@ -90,6 +93,8 @@ export default async function RootLayout({
       // not inside a request (a build's prerender): nothing to time
     }
   }
+  // the Tally address (src/app/tally) has its own header, and nothing of the shop around it
+  const onTally = await onTallySite();
   const [locale, categories, sections, user, areas, onOffer, front] = await Promise.all([
     currentLocale(),
     catalogCategories(),
@@ -104,7 +109,7 @@ export default async function RootLayout({
   const theme = themeOf(front.theme, front);
   const staffRole = staffRoleOf(user?.roles ?? []);
   // staff aren't counted: their clicks would read as shoppers
-  const gaId = staffRole ? undefined : getEnv().GA_MEASUREMENT_ID;
+  const gaId = staffRole || onTally ? undefined : getEnv().GA_MEASUREMENT_ID;
   const { at: basketAt, lines: basket } = await storedBasket(user?.id);
   return (
     <html
@@ -136,7 +141,7 @@ export default async function RootLayout({
           Skip to content
         </a>
         <KeyboardAware />
-        <ServiceWorker account={user && pushPublicKey() ? user.id : null} signedOut={!user} />
+        {!onTally && <ServiceWorker account={user && pushPublicKey() ? user.id : null} signedOut={!user} />}
         <BasketProvider
           at={basketAt}
           lines={Object.fromEntries(
@@ -146,25 +151,29 @@ export default async function RootLayout({
             ]),
           )}
         >
-          <AdaptiveShell
-            staffRole={staffRole}
-            staffUser={user && staffRole ? { name: user.name, phone: user.phone, email: user.email } : null}
-            locale={locale}
-            header={<Header locale={locale} categories={categories} sections={sections} offers={onOffer} />}
-            footer={
-              <SiteFooter
-                locale={locale}
-                categories={categories}
-                areas={areas}
-                offers={onOffer}
-                signedIn={Boolean(user)}
-                workspace={user ? staffHome(user.roles) : null}
-              />
-            }
-            staffFooter={<SiteFooter locale={locale} categories={categories} areas={areas} compact />}
-          >
-            {children}
-          </AdaptiveShell>
+          {onTally ? (
+            <TallyFrame user={user}>{children}</TallyFrame>
+          ) : (
+            <AdaptiveShell
+              staffRole={staffRole}
+              staffUser={user && staffRole ? { name: user.name, phone: user.phone, email: user.email } : null}
+              locale={locale}
+              header={<Header locale={locale} categories={categories} sections={sections} offers={onOffer} />}
+              footer={
+                <SiteFooter
+                  locale={locale}
+                  categories={categories}
+                  areas={areas}
+                  offers={onOffer}
+                  signedIn={Boolean(user)}
+                  workspace={user ? staffHome(user.roles) : null}
+                />
+              }
+              staffFooter={<SiteFooter locale={locale} categories={categories} areas={areas} compact />}
+            >
+              {children}
+            </AdaptiveShell>
+          )}
         </BasketProvider>
         {/* reads the search params for its page views, so it waits for them rather than holding up the page */}
         {gaId && (

@@ -8,6 +8,7 @@ import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { getEnv } from "../env";
 import { mongoClient } from "../db/connect";
 import { originVariants } from "./origin";
+import { tallyOrigin } from "../tally/site";
 import { sendCode } from "./sms";
 import { sendEmail } from "../email/send";
 import { emailLook } from "../email/look";
@@ -45,7 +46,7 @@ function buildAuth() {
     appName: "AGARWAL ONLINE",
     baseURL: env.APP_ORIGIN,
     secret: env.BETTER_AUTH_SECRET ?? env.AUTH_SECRET,
-    trustedOrigins: originVariants(env.APP_ORIGIN),
+    trustedOrigins: [...originVariants(env.APP_ORIGIN), tallyOrigin(env.APP_ORIGIN)],
     database: mongodbAdapter(db, { client, transaction: true }),
     emailAndPassword: {
       enabled: true,

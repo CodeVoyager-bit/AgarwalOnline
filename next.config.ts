@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { tallyRewrites } from "./src/lib/tally/site";
 const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
@@ -51,6 +52,10 @@ const config: NextConfig = {
       .map(([key, page]) => ({ source: `/${key}`, destination: `/p/${page}`, permanent: true }))
       // Customize is part of Settings now; the browser keeps the #section across the redirect
       .concat({ source: "/super-admin/customize", destination: "/super-admin", permanent: false });
+  },
+  // tally.agarwalonline.in is the accountant's side: the same app, its own pages (src/lib/tally/site.ts)
+  async rewrites() {
+    return { beforeFiles: tallyRewrites(), afterFiles: [], fallback: [] };
   },
   async headers() {
     return [

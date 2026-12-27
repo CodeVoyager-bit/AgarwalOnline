@@ -75,6 +75,8 @@ const LABELS: Record<string, string> = {
   "tax-details.update": "Changed the business and tax details",
   "tally.settings": "Changed the Tally ledger names",
   "tally.file": "Made a file for Tally",
+  "tally.access-give": "Let someone open Tally",
+  "tally.access-remove": "Took away access to Tally",
   "customize.bill": "Changed how bills look",
   "customize.slip": "Changed how packing slips look",
   "customize.quotation": "Changed the quotation settings",

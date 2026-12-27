@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   Banknote,
-  BookOpenText,
   Boxes,
   ChartNoAxesCombined,
   ChevronDown,
@@ -44,7 +43,6 @@ export const NAV_ICONS: Record<StaffNavKey, LucideIcon> = {
   refunds: ReceiptIndianRupee,
   offers: TicketPercent,
   analytics: ChartNoAxesCombined,
-  tally: BookOpenText,
   schools: School,
   quotations: FileText,
   marketplace: Store,

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { LiveFilter } from "@/components/filter-live";
 import Link from "next/link";
 import mongoose from "mongoose";
-import { UsersRound } from "lucide-react";
+import { BookOpenText, UsersRound } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { PolicyNotice } from "@/components/policy-notice";
 import { PasswordInput } from "@/components/password-input";
@@ -26,6 +26,7 @@ import { User } from "@/lib/db/models";
 import { staffAction } from "@/lib/staff/actions";
 import { PhoneInput } from "@/components/phone-input";
 import { AddToTeam, type RoleChoice } from "./add-to-team";
+import { tallyUrl } from "@/lib/tally/host";
 import { escapeRegex } from "@/lib/escape-regex";
 export const metadata = { title: "Staff & roles", robots: { index: false } };
 
@@ -120,7 +121,7 @@ export default async function StaffManagement({
   const pattern = term
     ? new RegExp(escapeRegex(term), "i")
     : null;
-  const [staff, candidates] = await Promise.all([
+  const [staff, candidates, tallyPeople] = await Promise.all([
     User.find({ roles: { $in: staffRoles } })
       .sort({ active: -1, name: 1 })
       .select("name phone email roles active createdAt"),
@@ -135,6 +136,10 @@ export default async function StaffManagement({
       .sort({ createdAt: -1 })
       .limit(pattern ? 25 : 8)
       .select("name phone email createdAt"),
+    // whoever an owner lets into the Tally portal, staff or not; an owner's own access isn't listed
+    User.find({ tallyAccessAt: { $exists: true }, roles: { $ne: "super-admin" } })
+      .sort({ name: 1 })
+      .select("name phone roles active tallyAccessAt"),
   ]);
   // a search for someone already on the team (yourself included) points at their row instead of saying "nobody"
   const onTeam = pattern
@@ -483,6 +488,68 @@ export default async function StaffManagement({
               />
             }
           />
+          <section className="tally-part" id="tally-access" tabIndex={-1} aria-labelledby="tally-access-title">
+            <h2 id="tally-access-title">Tally access</h2>
+            <p className="muted">
+              Who can open <a href={tallyUrl()}>{tallyUrl().replace(/^https?:\/\//, "")}</a> to make the files for TallyPrime. Give it to
+              anyone: your accountant, an admin, a customer. Their role stays as it is, and there they see only Tally. Owners can
+              always open it.
+            </p>
+            <ActionForm action={staffAction} submit="Give access" className="form-stack tally-give">
+              <input type="hidden" name="operation" value="tally-give" />
+              <label>
+                Mobile number
+                <PhoneInput autoComplete="off" required />
+              </label>
+              <label>
+                Name <small>Only if they have no account yet</small>
+                <input name="name" minLength={2} maxLength={80} autoComplete="off" />
+              </label>
+            </ActionForm>
+            <DataTable
+              caption="People who can open Tally"
+              rows={tallyPeople}
+              rowKey={(person) => String(person._id)}
+              columns={[
+                {
+                  header: "Person",
+                  text: (person) => person.name,
+                  cell: (person) => (
+                    <>
+                      <strong>{person.name}</strong>
+                      <small>
+                        {person.phone}
+                        {!person.active && " · paused, can’t sign in"}
+                      </small>
+                    </>
+                  ),
+                },
+                {
+                  header: "Role",
+                  cell: (person) => <StatusPill>{labels[pickedRole(person.roles as Role[]) ?? ""] ?? "Customer"}</StatusPill>,
+                },
+                { header: "Since", cell: (person) => <When at={person.tallyAccessAt!} /> },
+                {
+                  header: "Access",
+                  text: () => "",
+                  cell: (person) => (
+                    <ActionForm action={staffAction} submit="Remove" buttonClassName="secondary-button compact-button" className="inline-grant">
+                      <input type="hidden" name="operation" value="tally-remove" />
+                      <input type="hidden" name="userId" value={String(person._id)} />
+                    </ActionForm>
+                  ),
+                },
+              ]}
+              empty={
+                <EmptyState
+                  icon={BookOpenText}
+                  title="Only owners can open Tally"
+                  body="Add your accountant’s mobile number above. They sign in with that number, and set a password the first time."
+                  heading="h3"
+                />
+              }
+            />
+          </section>
         </div>
         <aside className="panel permission-panel">
           <span className="eyebrow">Role guide</span>

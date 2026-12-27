@@ -78,7 +78,7 @@ export async function deleteAccount(userId: string) {
       { _id: id },
       {
         $set: { name: "Deleted customer", active: false, emailVerified: false, phoneVerified: false, basketReminders: false },
-        $unset: { phone: "", email: "", passwordHash: "", defaultAddressId: "" },
+        $unset: { phone: "", email: "", passwordHash: "", defaultAddressId: "", tallyAccessAt: "" },
       },
       { session },
     );

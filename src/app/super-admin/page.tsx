@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { requirePage } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/auth/permissions";
-import { Product, ServiceArea, SearchSynonym } from "@/lib/db/models";
+import { ServiceArea, SearchSynonym } from "@/lib/db/models";
 import { SystemSetting } from "@/lib/commerce/models";
 import { deliveryRules } from "@/lib/commerce/service";
 import { istDate } from "@/lib/commerce/delivery";
@@ -50,9 +50,7 @@ import { taxProfile } from "@/lib/tax/profile";
 import { settingsHub } from "@/lib/admin/settings-summary";
 import { SettingsShell } from "./_settings/settings-shell";
 import { CUSTOMIZE_TITLES, CustomizeSections, billStyleName } from "./_settings/customize-sections";
-import { GST_RATES, GST_STATES } from "@/lib/tax/gst";
-import { tallySettings } from "@/lib/tally/settings";
-import { tallySettingsAction } from "@/lib/tally/actions";
+import { GST_STATES } from "@/lib/tax/gst";
 import { PhoneInput } from "@/components/phone-input";
 import { SECTION_KEYS, shopSettings, type SectionKey } from "@/lib/settings/shop";
 import { themeOf } from "@/lib/settings/themes";
@@ -103,7 +101,7 @@ export default async function StoreSettings({
   const tech = hasPermission(user.roles, "tech:write");
   const params = await searchParams;
   const today = istDate(new Date());
-  const [areas, rules, synonyms, stockThreshold, business, report, starts, tally, topRate] = await Promise.all([
+  const [areas, rules, synonyms, stockThreshold, business, report, starts] = await Promise.all([
     ServiceArea.find({}).sort({ name: 1 }),
     deliveryRules(),
     SearchSynonym.find({}).limit(100),
@@ -112,11 +110,7 @@ export default async function StoreSettings({
     reportSettings(),
     // where a new area starts (Customize → Form defaults)
     shopSettings("defaults"),
-    tallySettings(),
-    Product.exists({ gstRatePercent: 40 }),
   ]);
-  // 40% is for luxury goods: its ledgers are asked for only once something here is sold at it
-  const tallyRates = GST_RATES.filter((rate) => rate !== 40 || topRate || tally?.sales40);
   // straight from the database: the shop cache could still hold what was there before a save
   const saved = Object.fromEntries(
     await Promise.all(SECTION_KEYS.map(async (key) => [key, await shopSettings(key, true)] as const)),
@@ -508,50 +502,6 @@ export default async function StoreSettings({
                 Quotation terms <small>Optional, like payment terms; printed at the bottom</small>
                 <textarea name="terms" defaultValue={business.terms ?? ""} maxLength={1000} />
               </label>
-            </ActionForm>
-          </div>
-          <div className="panel" id="tally-ledgers" tabIndex={-1}>
-            <h2>Ledger names in Tally</h2>
-            <p className="muted">
-              For the file you make on the <Link href="/super-admin/tally">Tally</Link> page. Type each name exactly as it is in
-              Tally. A bill that needs a ledger you left blank waits until it’s filled in.
-            </p>
-            <ActionForm action={tallySettingsAction} submit="Save Tally names">
-              <label>
-                Start with bills from <small>The first day whose bills you have not typed into Tally yet</small>
-                <input type="date" name="startDate" defaultValue={tally?.startDate ?? today} required />
-              </label>
-              <div className="staff-form-grid">
-                {(
-                  [
-                    ["cash", "Cash", "Cash on delivery", tally ? tally.cash : "Cash"],
-                    ["bank", "Bank", "Paid by UPI or online", tally?.bank],
-                    ["delivery", "Delivery charges", "What customers pay for delivery", tally?.delivery],
-                  ] as const
-                ).map(([name, label, hint, value]) => (
-                  <label key={name}>
-                    {label} <small>{hint}</small>
-                    <input name={name} defaultValue={value ?? ""} maxLength={100} autoComplete="off" spellCheck={false} />
-                  </label>
-                ))}
-              </div>
-              {tallyRates.map((rate) => (
-                <fieldset className="staff-form-grid tally-rate" key={rate}>
-                  <legend>Goods at {rate}% GST</legend>
-                  {(rate ? (["sales", "cgst", "sgst"] as const) : (["sales"] as const)).map((kind) => (
-                    <label key={kind}>
-                      {kind === "sales" ? "Sales" : `${kind.toUpperCase()} ${rate / 2}%`}
-                      <input
-                        name={`${kind}${rate}`}
-                        defaultValue={(rate || kind === "sales" ? tally?.[`${kind}${rate}`] : "") ?? ""}
-                        maxLength={100}
-                        autoComplete="off"
-                        spellCheck={false}
-                      />
-                    </label>
-                  ))}
-                </fieldset>
-              ))}
             </ActionForm>
           </div>
         </div>

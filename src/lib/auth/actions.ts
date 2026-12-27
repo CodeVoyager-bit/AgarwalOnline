@@ -20,6 +20,8 @@ import { isAllowedOrigin } from "./origin";
 import { staffHome, type Role } from "./permissions";
 import { returnPath } from "../return-path";
 import { currentUser } from "./session";
+import { onTallySite } from "../tally/host";
+import { tallyOrigin } from "../tally/site";
 import { absorbBlocker, absorbGoogleAccount } from "./merge";
 import { sendClaimCode } from "./claim";
 import { isPlaceholderEmail } from "../email/send";
@@ -54,9 +56,11 @@ async function hasPassword(userId: unknown) {
   if (credential?.password) return true;
   return Boolean((await User.findById(id).select("+passwordHash"))?.passwordHash);
 }
+const NOT_ADDED = "This can’t open Tally. Ask the shop’s owner to add your mobile number, then sign in with it.";
 async function checkOrigin() {
   const origin = (await headers()).get("origin");
-  if (!isAllowedOrigin(origin, getEnv().APP_ORIGIN))
+  const site = getEnv().APP_ORIGIN;
+  if (!isAllowedOrigin(origin, site) && origin !== tallyOrigin(site))
     throw new Error("Invalid request origin.");
 }
 function safeError(error: unknown) {
@@ -80,7 +84,9 @@ function landing(roles: readonly Role[], mergedBasket: boolean) {
  * Sign-in that started from "Continue with Google" on an existing email finishes by connecting Google;
  * one that started from a shared-list link goes back to that list.
  */
-function afterSignIn(form: FormData, target: string) {
+async function afterSignIn(form: FormData, target: string) {
+  // the Tally portal has none of the shop's pages to go back to
+  if (await onTallySite()) return "/";
   if (form.get("then") === "connect-google") return "/account?connect=google";
   // back to where they started: checkout, a product, a shared list…
   return returnPath(form.get("then")) ?? target;
@@ -113,7 +119,7 @@ export async function customerPasswordLoginAction(
     }
     const { mergeGuestCart } = await import("../commerce/guest-cart");
     const merged = await mergeGuestCart(String(user._id));
-    target = afterSignIn(form, landing(user.roles as Role[], merged.added > 0));
+    target = await afterSignIn(form, landing(user.roles as Role[], merged.added > 0));
     await AuditLog.create({ actorId: user._id, action: "auth.customer.password_login" });
   } catch (error) {
     return { error: safeError(error) };
@@ -148,7 +154,7 @@ export async function customerEmailLoginAction(
     }
     const { mergeGuestCart } = await import("../commerce/guest-cart");
     const merged = await mergeGuestCart(String(user._id));
-    target = afterSignIn(form, landing(user.roles as Role[], merged.added > 0));
+    target = await afterSignIn(form, landing(user.roles as Role[], merged.added > 0));
     await AuditLog.create({ actorId: user._id, action: "auth.customer.email_login" });
   } catch (error) {
     return { error: safeError(error) };
@@ -173,6 +179,8 @@ export async function identifyAction(
     await rateLimit(`identify:${digest(network)}`, 60);
     const user = await findBy(who);
     if (user && !user.active) return { ...who, error: "This account is not active. Please contact the store." };
+    // nobody joins from the Tally address: an owner adds the number first
+    if (!user && (await onTallySite())) return { ...who, error: NOT_ADDED };
     const step = !user ? "new" : (await hasPassword(user._id)) ? "password" : "set";
     return { ...who, step, newAccount: !user };
   } catch (error) {
@@ -194,6 +202,7 @@ export async function sendOTPAction(
     const existing = await findBy(who);
     if (existing && !existing.active)
       throw new Error("This account is not active. Please contact the store.");
+    if (!existing && (await onTallySite())) return { ...who, error: NOT_ADDED };
     const what = who.by === "email" ? "email" : "number";
     if (intent === "signup" && existing)
       return { ...who, error: `An account already exists for this ${what}. Sign in instead.` };
@@ -280,7 +289,7 @@ export async function verifyOTPAction(
     const { mergeGuestCart } = await import("../commerce/guest-cart");
     const merged = await mergeGuestCart(userId);
     const signedIn = await User.findById(userId).select("roles");
-    target = afterSignIn(form, landing((signedIn?.roles ?? []) as Role[], merged.added > 0));
+    target = await afterSignIn(form, landing((signedIn?.roles ?? []) as Role[], merged.added > 0));
     await AuditLog.create({
       actorId: userId,
       action: existingBeforeVerification ? "auth.customer.password_reset" : "auth.customer.login",

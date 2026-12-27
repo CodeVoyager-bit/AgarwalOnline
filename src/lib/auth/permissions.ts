@@ -69,6 +69,13 @@ export function hasPermission(userRoles: readonly Role[], permission: Permission
 export function assertPermission(userRoles: readonly Role[], permission: Permission) {
   if (!hasPermission(userRoles, permission)) throw new Error("FORBIDDEN");
 }
+/**
+ * Who may open the Tally portal: every owner, and any account an owner gives it to in Staff & roles,
+ * whatever else that account is (an admin, a delivery partner, a customer). It is kept on the account
+ * beside its role, not as a role: a role is one per person, and changing it would take Tally away.
+ */
+export const mayUseTally = (user: { roles: readonly string[]; tallyAccessAt?: Date | null }) =>
+  Boolean(user.tallyAccessAt) || hasPermission(user.roles as Role[], "settings:write");
 /** The workspace a user works in, if any: Tech works as an owner, so this says "super-admin" for them. */
 export function staffRoleOf(userRoles: readonly Role[]): StaffRole | null {
   return (

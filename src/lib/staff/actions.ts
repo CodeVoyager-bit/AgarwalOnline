@@ -7,6 +7,7 @@ import { requirePermission } from "../auth/session";
 import type { MutationState } from "../commerce/actions";
 import { createStaff, grantStaffRole, setOwnOwnerRole, updateStaff } from "./service";
 import { plainMessage } from "../form-errors";
+import { giveTallyAccess, removeTallyAccess } from "../tally/access";
 
 export async function staffAction(
   _state: MutationState,
@@ -41,9 +42,16 @@ export async function staffAction(
       success = role === "tech" ? "You’re Tech now: Settings shows Developer and team." : "You’re an owner now, without the Tech settings.";
     }
     else if (operation === "update") {
-      const { released } = await updateStaff(actor.id, input);
+      const { released, tally } = await updateStaff(actor.id, input);
       if (released)
         success = `Staff account updated. ${released} delivery${released === 1 ? " is" : " orders are"} back in “Packed, no rider” for someone else to take.`;
+      if (tally) success += " They can still open Tally: take that away under Tally access.";
+    } else if (operation === "tally-give") {
+      const { name, created } = await giveTallyAccess(actor.id, input);
+      success = created ? `Account made for ${name}. They can open Tally now.` : `${name} can open Tally now.`;
+    } else if (operation === "tally-remove") {
+      await removeTallyAccess(actor.id, input);
+      success = "They can’t open Tally any more.";
     } else throw Error("Invalid operation.");
     revalidatePath("/super-admin/staff");
     revalidatePath("/super-admin/audit");
@@ -52,7 +60,7 @@ export async function staffAction(
   } catch (error) {
     if (error instanceof z.ZodError) return { error: plainMessage(error) };
     const message = error instanceof Error ? error.message : "";
-    if (/^(Manage your|Keep at least|Staff account|Name, work|This rider has|Enter a 10-digit|Already a customer|Only an owner)/.test(message))
+    if (/^(Manage your|Keep at least|Staff account|Name, work|This rider has|This account is paused|No account has|Enter a 10-digit|Already a customer|Only an owner)/.test(message))
       return { error: message };
     if (/duplicate key/i.test(message))
       return { error: "That email or phone number is already in use." };

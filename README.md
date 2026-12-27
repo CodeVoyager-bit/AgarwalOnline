@@ -42,6 +42,11 @@ All seeded brands, products, people, addresses, orders and analytics are fiction
 - Moderate reviews, answer support chats with internal notes, and handle complaints and returns.
 - View date-filtered operational analytics.
 
+**Accountant** (`tally.<domain>`, locally `http://tally.localhost:3000`)
+
+- Makes the files that put the website's bills into TallyPrime, fills in item and ledger names, and sees what has to be typed by hand. Nothing else of the shop opens there.
+- An owner lets anyone in by mobile number under Staff & roles → Tally access, whatever their role (`src/lib/tally/access.ts`). Owners always can.
+
 **Delivery partners**
 
 - See only their assigned orders.

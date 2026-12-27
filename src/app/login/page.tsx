@@ -5,6 +5,9 @@ import { GoogleButton, googleErrorMessage } from "@/components/google-button";
 import { googleEnabled } from "@/lib/auth/better-auth";
 import { returnPath } from "@/lib/return-path";
 import { PolicyNotice } from "@/components/policy-notice";
+import { currentUser } from "@/lib/auth/session";
+import { onTallySite } from "@/lib/tally/host";
+import { redirect } from "next/navigation";
 export const metadata = { title: "Sign in", description: "Sign in with your mobile number or email to order from Agarwal Online.", robots: { index: false } };
 
 export default async function Login({
@@ -21,6 +24,20 @@ export default async function Login({
   const { email: emailResult } = await searchParams;
   // the email is already registered: sign in to that account once, then Google gets connected to it
   const existingEmail = error === "account_not_linked";
+  const mock = process.env.NODE_ENV !== "production" && process.env.MOCK_OTP === "true";
+  // the Tally address: only people an owner has added, so no new accounts, no Google (it comes back to the shop's
+  // own address) and nothing to browse
+  if (await onTallySite()) {
+    if (await currentUser()) redirect("/");
+    return (
+      <section className="auth-card">
+        <h1>Sign in to Tally</h1>
+        <p>Use the mobile number the owner added. If it has no password yet, we’ll send a code to it so you can set one.</p>
+        <AuthForm locale="en" mock={mock} />
+        <PolicyNotice kind="signin" locale="en" google={false} className="form-notice auth-legal" />
+      </section>
+    );
+  }
   return (
     <section className="auth-card">
       <span className="eyebrow">{mr ? "तुमचे अग्रवाल ऑनलाइन खाते" : "YOUR AGARWAL ONLINE ACCOUNT"}</span>
@@ -48,10 +65,7 @@ export default async function Login({
         locale={locale}
         initialMode={existingEmail ? "email" : "password"}
         then={existingEmail ? "connect-google" : (back ?? undefined)}
-        mock={
-          process.env.NODE_ENV !== "production" &&
-          process.env.MOCK_OTP === "true"
-        }
+        mock={mock}
       />
       <PolicyNotice kind="signin" locale={locale} google={googleEnabled()} className="form-notice auth-legal" />
       <p className="auth-switch"><Link href={back ? `/signup?then=${encodeURIComponent(back)}` : "/signup"}>{mr ? "नवीन ग्राहक? खाते तयार करा →" : "New customer? Create an account →"}</Link></p>

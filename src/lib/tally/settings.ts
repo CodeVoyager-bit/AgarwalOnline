@@ -1,11 +1,10 @@
 import mongoose from "mongoose";
 import { z } from "zod";
-import { assertPermission, type Role } from "../auth/permissions";
-import { objectId } from "../commerce/service";
 import { SystemSetting } from "../commerce/models";
 import { connectDB } from "../db/connect";
-import { AuditLog, User } from "../db/models";
+import { AuditLog } from "../db/models";
 import { GST_RATES, optionalField, type GstRate } from "../tax/gst";
+import { tallyUser } from "./access";
 
 const KEY = "tally";
 
@@ -28,23 +27,15 @@ export const tallySettingsSchema = z.object({
 });
 export type TallySettings = z.infer<typeof tallySettingsSchema>;
 
-/** What the owner saved, or null until then: nothing can go to Tally before the start date is chosen. */
+/** What was saved, or null until then: nothing can go to Tally before the start date is chosen. */
 export async function tallySettings(): Promise<TallySettings | null> {
   await connectDB();
   const saved = tallySettingsSchema.safeParse((await SystemSetting.findOne({ key: KEY }).lean<{ value?: unknown }>())?.value);
   return saved.success ? saved.data : null;
 }
 
-/** Only an owner sees or changes anything about Tally. */
-export async function tallyOwner(actorId: string) {
-  await connectDB();
-  const actor = await User.findOne({ _id: objectId.parse(actorId), active: true }).select("roles");
-  if (!actor) throw Error("UNAUTHENTICATED");
-  assertPermission(actor.roles as Role[], "settings:write");
-}
-
 export async function saveTallySettings(actorId: string, input: unknown) {
-  await tallyOwner(actorId);
+  await tallyUser(actorId);
   // names left blank are left out, not stored as empty
   const after = JSON.parse(JSON.stringify(tallySettingsSchema.parse(input))) as TallySettings;
   await mongoose.connection.transaction(async (session) => {

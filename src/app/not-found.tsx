@@ -1,8 +1,18 @@
 import Link from "next/link";
 import { currentLocale } from "@/lib/i18n";
 import { catalogCategories } from "@/lib/catalog/queries";
+import { onTallySite } from "@/lib/tally/host";
 
 export default async function NotFound() {
+  if (await onTallySite())
+    return (
+      <div className="auth-card empty-state">
+        <h1>We couldn’t find that page.</h1>
+        <Link className="primary-button" href="/">
+          Go to Bills
+        </Link>
+      </div>
+    );
   const [locale, aisles] = await Promise.all([currentLocale(), catalogCategories()]);
   const mr = locale === "mr";
   return (

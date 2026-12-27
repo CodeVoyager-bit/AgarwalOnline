@@ -102,14 +102,15 @@ async function tallyDownload(params: URLSearchParams, userId: string) {
 }
 
 /** Each report builds an Excel file, or answers for itself when its file is another kind. */
-type Report = { permission: Permission; title: string; build: (params: URLSearchParams, owner: boolean, userId: string) => Promise<Uint8Array | Response> };
+/** `tally`: also for whoever has the Tally portal. */
+type Report = { permission: Permission; tally?: true; title: string; build: (params: URLSearchParams, owner: boolean, userId: string) => Promise<Uint8Array | Response> };
 const REPORTS: Record<string, Report> = {
   // purchase prices only in an owner's copy
   "low-stock": { permission: "inventory:adjust", title: "Low stock", build: async (_, owner) => lowStockWorkbook(await lowStockRows({ withCost: owner }), owner) },
   orders: { permission: "analytics:read", title: "Orders", build: ordersFile },
   // the bills providers gave in their own name in a month (?month=2026-11), for the CA
-  "provider-bills": { permission: "analytics:read", title: "Provider bills", build: providerBillsFile },
-  tally: { permission: "settings:write", title: "Tally", build: (params, _, userId) => tallyDownload(params, userId) },
+  "provider-bills": { permission: "analytics:read", tally: true, title: "Provider bills", build: providerBillsFile },
+  tally: { permission: "settings:write", tally: true, title: "Tally", build: (params, _, userId) => tallyDownload(params, userId) },
 };
 
 /** Downloads for staff: the low-stock report, the orders in a date range, a month's provider bills, and the Tally files. */
@@ -119,7 +120,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ repo
   if (!spec) return new Response("Not found", { status: 404, headers: noStore });
   const user = await currentUser();
   if (!user) return new Response("Please sign in.", { status: 401, headers: noStore });
-  if (!hasPermission(user.roles, spec.permission)) return new Response("Not allowed.", { status: 403, headers: noStore });
+  if (!hasPermission(user.roles, spec.permission) && !(spec.tally && user.tally)) return new Response("Not allowed.", { status: 403, headers: noStore });
   try {
     await rateLimit(`staff-export:${user.id}`, 20, 60_000);
   } catch {

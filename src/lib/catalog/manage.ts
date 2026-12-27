@@ -13,6 +13,7 @@ import {
 } from "../db/models";
 import { objectId } from "../commerce/service";
 import { gstRateField, hsnField, optionalField } from "../tax/gst";
+import { tallyUser } from "../tally/access";
 import { orderedPhotos, photoFields, photoList } from "./photos";
 import { chosenProvider } from "../providers/service";
 import { notDeleted } from "./deleted";
@@ -387,11 +388,12 @@ export async function setPackCost(actorId: string, input: unknown) {
   await AuditLog.create({ actorId, action: "variant.cost", target: data.variantId, details: { before, after } });
 }
 
-/** The pack's stock item name in Tally, for the Tally file; a blank box clears it. Owners only. */
+/** The pack's stock item name in Tally, for the Tally file; a blank box clears it. Owners, and whoever has the Tally portal. */
 export async function setTallyName(actorId: string, input: unknown) {
-  await authorize(actorId, "settings:write");
+  await tallyUser(actorId);
   const data = z.object({ variantId: objectId, tallyName: optionalField(z.string().trim().max(120)) }).parse(input);
-  const variant = await ProductVariant.findOne({ _id: data.variantId, ...notDeleted }).select("tallyName");
+  // a deleted pack too: a bill given before it went can be waiting for its name
+  const variant = await ProductVariant.findOne({ _id: data.variantId }).select("tallyName");
   if (!variant) throw Error("Pack not found.");
   const before = variant.tallyName ?? null;
   const after = data.tallyName ?? null;

@@ -1,10 +1,21 @@
 import Link from "next/link";
 import { currentLocale } from "@/lib/i18n";
 import { currentUser } from "@/lib/auth/session";
+import { onTallySite } from "@/lib/tally/host";
 export const metadata = { title: "Access restricted", robots: { index: false } };
 
 export default async function Forbidden() {
   const [mr, user] = [(await currentLocale()) === "mr", await currentUser()];
+  if (await onTallySite())
+    return (
+      <section className="auth-card empty-state utility-card">
+        <h1>This account can’t open Tally</h1>
+        <p>Ask the shop’s owner to add your mobile number under Tally access, or sign out and use another account.</p>
+        <Link className="primary-button" href="/">
+          Try again
+        </Link>
+      </section>
+    );
   // someone signed out has no account to blame yet: they need to sign in first
   return (
     <section className="auth-card empty-state utility-card">

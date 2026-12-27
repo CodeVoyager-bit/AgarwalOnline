@@ -12,6 +12,8 @@ const PARENTS: [RegExp, string][] = [
   [/^\/admin\/orders\/[^/]+$/, "/admin"],
   [/^\/delivery\/orders\/[^/]+$/, "/delivery"],
   [/^\/lists\/[^/]+$/, "/"],
+  // the Tally portal lists its bills on its first page
+  [/^\/tally\/bills\/[^/]+$/, "/tally"],
   // a quotation's view-only link, often opened from WhatsApp or email
   [/^\/q\/[^/]+$/, "/"],
   // an order's view-only bill link, sent on WhatsApp

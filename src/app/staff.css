@@ -307,7 +307,42 @@ h2.rider-stops-head { margin: 24px 0 8px; }
 /* what the rider tells the shop from a stop: the reasons stack, one big target each */
 .problem-form .pay-choices { margin: 0; padding: 0; border: 0; }
 .problem-form legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
-/* the Tally page's lists, and its ledger names in Settings: Sales on its own line, CGST beside SGST */
+/* ---------- Tally: the portal at tally.<our domain>, and who may open it (Staff & roles) ---------- */
+.tally-header { background: var(--band); color: var(--on-band); }
+.tally-bar, .tally-nav { width: min(100%, calc(var(--content) + 2 * var(--gutter))); margin-inline: auto; padding-inline: var(--gutter); }
+.tally-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
+.tally-brand, .tally-brand:hover { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--on-band); font-size: 1.3rem; font-weight: 800; text-decoration: none; }
+.tally-brand span { font-weight: 500; }
+.tally-who { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: 0.9rem; }
+.tally-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tally-who button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.tally-nav { display: flex; gap: 24px; }
+.tally-nav a { display: inline-flex; align-items: center; min-height: 44px; border-bottom: 3px solid transparent; color: var(--on-band); font-weight: 500; text-decoration: none; }
+.tally-nav a[aria-current] { border-color: var(--on-band); font-weight: 700; }
+.tally-header :focus-visible { outline-color: var(--on-band); }
+/* no tab bar at the bottom here, so nothing to leave room for */
+.tally-main :is(.page-container, .auth-card) { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+html:has(.tally-header) { --header-h: 0px; --bottom-nav-h: 0px; }
+.tally-narrow { max-width: calc(860px + 2 * var(--gutter)); }
+/* one line an item: what it is, then the box for its name in Tally */
+.tally-names > label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 4px 20px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.tally-names small { display: block; color: var(--muted); font-weight: 400; }
+.tally-names > .primary-button { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); justify-self: start; }
+@media (max-width: 760px) {
+  .tally-names > label { grid-template-columns: minmax(0, 1fr); }
+  .tally-names > .primary-button { justify-self: stretch; }
+}
+.tally-totals { display: grid; gap: 8px; width: min(100%, 400px); margin: 16px 0 0 auto; }
+.tally-totals > div { display: flex; justify-content: space-between; gap: 16px; }
+.tally-totals dt { color: var(--muted); }
+.tally-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.tally-totals > .tally-total { padding-top: 8px; border-top: 1px solid var(--line-strong); font-weight: 700; }
+.tally-totals > .tally-total dt { color: inherit; }
+.form-stack.tally-give { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); align-items: end; margin: 16px 0; }
+.tally-give > :is(.error-message, .success-message) { grid-column: 1 / -1; margin: 0; }
+.tally-give > .primary-button { grid-column: 1 / -1; justify-self: start; }
+#tally-access { scroll-margin-top: calc(var(--header-h) + 16px); }
+/* the lists on Bills, and the ledger names: Sales on its own line, CGST beside SGST */
 .tally-part { margin-top: 32px; }
 .tally-rate > legend { margin-bottom: 6px; padding: 0; color: var(--ink-2); font-size: 0.875rem; font-weight: 600; }
 .tally-rate > label:nth-of-type(1) { grid-column: 1 / -1; }

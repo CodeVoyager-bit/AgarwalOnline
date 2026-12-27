@@ -4,10 +4,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connectDB } from "../db/connect";
 import { User } from "../db/models";
-import { assertPermission, hasPermission, type Permission, type Role } from "./permissions";
+import { assertPermission, hasPermission, mayUseTally, type Permission, type Role } from "./permissions";
 import { sessionUserId } from "./better-auth";
 /** `phone` is missing for people who joined with Google and have not added a number yet. */
-export type Identity = { id: string; name: string; phone?: string; email?: string; roles: Role[] };
+export type Identity = { id: string; name: string; phone?: string; email?: string; roles: Role[]; /** May open the Tally portal. */ tally: boolean };
 /** Memoised per request: the layout, header and page all ask. */
 export const currentUser = cache(async (): Promise<Identity | null> => {
   await connectDB();
@@ -21,6 +21,7 @@ export const currentUser = cache(async (): Promise<Identity | null> => {
         phone: user.phone ?? undefined,
         email: user.email ?? undefined,
         roles: user.roles as Role[],
+        tally: mayUseTally(user),
       }
     : null;
 });

@@ -37,6 +37,8 @@ const userSchema = new Schema(
     basketReminders: { type: Boolean, default: true },
     basketRemindedAt: Date,
     defaultAddressId: { type: Schema.Types.ObjectId, ref: "Address" },
+    // since when an owner lets this account open the Tally portal (lib/tally/access.ts); owners don't need it
+    tallyAccessAt: Date,
   },
   opts,
 );
