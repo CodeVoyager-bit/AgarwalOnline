@@ -162,7 +162,7 @@ test("customer OTP, basket, address, COD, tracking and cancellation", async ({
     await page.keyboard.press("Escape");
   }
   const sessionCookie = (await page.context().cookies()).find(
-    (c) => c.name === "ags_session",
+    (c) => c.name === "ags_login",
   );
   expect(sessionCookie?.httpOnly).toBe(true);
   expect(sessionCookie?.sameSite).toBe("Lax");

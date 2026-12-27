@@ -1,7 +1,7 @@
 "use server";
 import mongoose from "mongoose";
 import { z } from "zod";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AuditLog, User } from "../db/models";
 import { getEnv } from "../env";
@@ -17,11 +17,11 @@ import { rateLimit } from "./rate-limit";
 import { digest } from "./crypto";
 import { log } from "../logger";
 import { isAllowedOrigin } from "./origin";
+import { OLD_LOGIN_COOKIE } from "../sites";
 import { staffHome, type Role } from "./permissions";
 import { returnPath } from "../return-path";
 import { currentUser } from "./session";
 import { onTallySite } from "../tally/host";
-import { tallyOrigin } from "../tally/site";
 import { absorbBlocker, absorbGoogleAccount } from "./merge";
 import { sendClaimCode } from "./claim";
 import { isPlaceholderEmail } from "../email/send";
@@ -59,8 +59,7 @@ async function hasPassword(userId: unknown) {
 const NOT_ADDED = "This can’t open Tally. Ask the shop’s owner to add your mobile number, then sign in with it.";
 async function checkOrigin() {
   const origin = (await headers()).get("origin");
-  const site = getEnv().APP_ORIGIN;
-  if (!isAllowedOrigin(origin, site) && origin !== tallyOrigin(site))
+  if (!isAllowedOrigin(origin, getEnv().APP_ORIGIN))
     throw new Error("Invalid request origin.");
 }
 function safeError(error: unknown) {
@@ -418,5 +417,11 @@ export async function resendVerificationAction(): Promise<MutationState> {
 export async function logoutAction() {
   await checkOrigin();
   await getAuth().api.signOut({ headers: await headers() });
+  // a login from before the addresses shared one is still in the browser, and must not come back
+  const jar = await cookies();
+  for (const prefix of ["__Secure-", ""]) {
+    const old = prefix + OLD_LOGIN_COOKIE;
+    if (jar.has(old)) jar.set(old, "", { path: "/", maxAge: 0, httpOnly: true, sameSite: "lax", secure: prefix !== "" });
+  }
   redirect("/");
 }

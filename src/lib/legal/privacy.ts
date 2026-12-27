@@ -122,7 +122,7 @@ export const privacyDoc: LegalBuilder = {
           "We use the cookies the site needs to work, and Google Analytics cookies to count visits. We use no advertising cookies. To stop analytics, block cookies for this site in your browser settings, or on a computer install Google's [Analytics opt-out add-on](https://tools.google.com/dlpage/gaoptout).",
           {
             rows: [
-              ["__Secure-ags_session", "Keeps you signed in. 30 days after you last use the site, or until you sign out."],
+              ["__Secure-ags_login", "Keeps you signed in. 30 days after you last use the site, or until you sign out. One sign-in works on all our addresses under agarwalonline.in."],
               ["ags_guest_cart", "Keeps your basket before you sign in. 30 days."],
               ["ags_promotion", "Remembers an offer code you applied. 1 day."],
               ["ags_school, ags_school_view", "Remember the school you shop for and how its catalogue is shown. 1 year."],
@@ -141,7 +141,7 @@ export const privacyDoc: LegalBuilder = {
           {
             rows: [
               ["Sign-in codes", "Valid for 5 minutes, deleted within a day."],
-              ["Sign-in sessions, with IP address and browser", "30 days after you last use the site, or until you sign out."],
+              ["Sign-in sessions, with IP address and browser", "30 days after you last use the site, or until you sign out. One sign-in works on all our addresses under agarwalonline.in."],
               ["Sign-in attempts, with IP address", "1 day."],
               ["Basket before sign-in", "30 days."],
               ["Complaint, packing and delivery photos", `${f.evidenceDays} days.`],

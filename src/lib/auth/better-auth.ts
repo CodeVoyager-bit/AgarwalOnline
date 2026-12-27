@@ -7,8 +7,8 @@ import { emailOTP, phoneNumber } from "better-auth/plugins";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { getEnv } from "../env";
 import { mongoClient } from "../db/connect";
-import { originVariants } from "./origin";
-import { tallyOrigin } from "../tally/site";
+import { ourOrigins } from "./origin";
+import { LOGIN_COOKIE, loginDomain } from "../sites";
 import { sendCode } from "./sms";
 import { sendEmail } from "../email/send";
 import { emailLook } from "../email/look";
@@ -46,7 +46,7 @@ function buildAuth() {
     appName: "AGARWAL ONLINE",
     baseURL: env.APP_ORIGIN,
     secret: env.BETTER_AUTH_SECRET ?? env.AUTH_SECRET,
-    trustedOrigins: [...originVariants(env.APP_ORIGIN), tallyOrigin(env.APP_ORIGIN)],
+    trustedOrigins: ourOrigins(env.APP_ORIGIN),
     database: mongodbAdapter(db, { client, transaction: true }),
     emailAndPassword: {
       enabled: true,
@@ -147,9 +147,11 @@ function buildAuth() {
       },
     },
     advanced: {
+      // one login for the shop and our other addresses; src/proxy.ts renews it and carries over the old cookie
+      crossSubDomainCookies: { enabled: Boolean(loginDomain(env.APP_ORIGIN)), domain: loginDomain(env.APP_ORIGIN) },
       cookies: {
         session_token: {
-          name: "ags_session",
+          name: LOGIN_COOKIE,
           attributes: { sameSite: "lax", httpOnly: true, path: "/" },
         },
       },

@@ -1,7 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 // the test server's port: 3002, unless another project's server holds it (E2E_PORT=3012 npx playwright test …)
 const PORT = process.env.E2E_PORT ?? "3002";
-const ORIGIN = `http://127.0.0.1:${PORT}`;
+// E2E_HOST=agarwal.test: a made-up domain that points at this computer, for tests with several of our addresses
+// (names under localhost can't share a login)
+const ORIGIN = `http://${process.env.E2E_HOST ?? "127.0.0.1"}:${PORT}`;
 // for a spec that checks a full address
 process.env.E2E_ORIGIN = ORIGIN;
 const appEnv = {
@@ -65,6 +67,7 @@ export default defineConfig({
     // no smooth scrolling (globals.css): a click finds its button, then presses and releases. If the page is still
     // gliding, the release can land off the button, and the click does nothing without any error or retry
     contextOptions: { reducedMotion: "reduce" },
+    ...(process.env.E2E_HOST && { launchOptions: { args: ["--host-resolver-rules=MAP *.test 127.0.0.1"] } }),
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
@@ -74,7 +77,7 @@ export default defineConfig({
   webServer: [
     {
       command: `npm run dev -- --port ${PORT}`,
-      url: `${ORIGIN}/login`,
+      url: `http://127.0.0.1:${PORT}/login`,
       reuseExistingServer: false,
       env: appEnv,
       timeout: 120000, // a cold .next-e2e compile after large edits can take over a minute

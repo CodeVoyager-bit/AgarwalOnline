@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedOrigin, originVariants } from "../src/lib/auth/origin";
+import { isAllowedOrigin, originVariants, ourOrigins } from "../src/lib/auth/origin";
 
 const LOCAL = "http://127.0.0.1:3000";
 const PROD = "https://shop.example.test";
@@ -39,5 +39,15 @@ describe("request origin guard", () => {
       ["http://127.0.0.1:3000", "http://localhost:3000"].sort(),
     );
     expect(originVariants(PROD)).toEqual([PROD]);
+  });
+
+  it("takes our other addresses for ours, and nobody else's", () => {
+    expect(isAllowedOrigin("https://wholesaler.shop.example.test", PROD)).toBe(true);
+    expect(isAllowedOrigin("https://tally.shop.example.test", PROD)).toBe(true);
+    expect(isAllowedOrigin("http://wholesaler.localhost:3000", LOCAL)).toBe(true);
+    expect(isAllowedOrigin("http://wholesaler.shop.example.test", PROD)).toBe(false);
+    expect(isAllowedOrigin("https://panel.shop.example.test", PROD)).toBe(false);
+    expect(isAllowedOrigin("https://wholesaler.shop.example.test.evil.test", PROD)).toBe(false);
+    expect(ourOrigins(PROD)).toEqual([PROD, "https://tally.shop.example.test", "https://wholesaler.shop.example.test"]);
   });
 });

@@ -5,7 +5,13 @@ const config: NextConfig = {
   devIndicators: false,
   // `npm run dev:lan` (scripts/dev-lan.mjs) serves phones on the same Wi-Fi; Next blocks its dev
   // files for any address it wasn't started on unless it is listed here
-  allowedDevOrigins: process.env.DEV_LAN === "true" ? ["192.168.*.*", "10.*.*.*", "172.*.*.*"] : undefined,
+  allowedDevOrigins:
+    process.env.DEV_LAN === "true"
+      ? ["192.168.*.*", "10.*.*.*", "172.*.*.*"]
+      : // the browser tests' made-up addresses (E2E_HOST in playwright.config.ts)
+        process.env.NEXT_TEST_BUILD === "true"
+        ? ["*.test", "*.agarwal.test"]
+        : undefined,
   distDir: process.env.NEXT_TEST_BUILD === "true" ? ".next-e2e" : ".next",
   // the Docker image for the shop's own server (Dockerfile) runs the trimmed standalone server; Vercel
   // and `next start` keep the normal output

@@ -82,7 +82,7 @@ describe.skipIf(!uri)("Support chat polling security and recovery", () => {
     post(cookie, { type: "send", clientMessageId: id, body, internal });
 
   it("rejects unauthenticated, cross-site and other-customer requests", async () => {
-    expect((await poll("ags_session=bad-token")).status).toBe(401);
+    expect((await poll("ags_login=bad-token")).status).toBe(401);
     expect((await poll("")).status).toBe(401);
     expect((await poll(cookies.other)).ok).toBe(false);
     expect((await send(cookies.other, "Not my conversation")).ok).toBe(false);

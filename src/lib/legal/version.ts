@@ -40,6 +40,8 @@
  *
  * 2026-12-14.1: the shop's own server: Hostinger in Mumbai hosts the website, the database and the
  * photos (no more Vercel, MongoDB Atlas or Cloudinary), and Cloudflare keeps an encrypted backup.
+ *
+ * 2026-12-28.1: the sign-in cookie has a new name, because one login now works on all our addresses.
  */
-export const POLICY_VERSION = "2026-12-14.1";
-export const LAST_UPDATED = { en: "14 December 2026", mr: "14 डिसेंबर 2026" } as const;
+export const POLICY_VERSION = "2026-12-28.1";
+export const LAST_UPDATED = { en: "28 December 2026", mr: "28 डिसेंबर 2026" } as const;

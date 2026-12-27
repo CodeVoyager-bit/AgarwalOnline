@@ -26,7 +26,7 @@ test.afterAll(async () => {
 
 const sessions = () => mongoose.connection.collection("authSessions");
 const idOf = async (person: { phone: string }) => (await User.findOne({ phone: person.phone }))!._id;
-const loginCookie = async (page: Page) => (await page.context().cookies()).find((cookie) => cookie.name === "ags_session");
+const loginCookie = async (page: Page) => (await page.context().cookies()).find((cookie) => cookie.name === "ags_login");
 
 async function signIn(page: Page, person: { email: string }) {
   await page.goto("/login");
@@ -61,7 +61,7 @@ test("a visit gives the login a fresh 30 days, on the phone as well as on the se
 
 test("a visitor who isn't signed in gets no login cookie", async ({ page }) => {
   const response = await page.goto("/");
-  expect((await response!.headerValues("set-cookie")).join()).not.toContain("ags_session");
+  expect((await response!.headerValues("set-cookie")).join()).not.toContain("ags_login");
   expect(await loginCookie(page)).toBeUndefined();
 });
 

@@ -104,7 +104,7 @@ describe.skipIf(!uri)("Google sign-in keeps a customer's data", () => {
       }),
     );
     const location = response.headers.get("location") ?? "";
-    const session = cookiesFrom(response.headers).find((pair) => pair.startsWith("ags_session="));
+    const session = cookiesFrom(response.headers).find((pair) => pair.startsWith("ags_login="));
     const userId = session ? await sessionUserId(new Headers({ cookie: session })) : null;
     return { location, userId, session };
   }
