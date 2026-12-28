@@ -42,6 +42,7 @@
  * photos (no more Vercel, MongoDB Atlas or Cloudinary), and Cloudflare keeps an encrypted backup.
  *
  * 2026-12-28.1: the sign-in cookie has a new name, because one login now works on all our addresses.
+ * Once the owner puts wholesale in use: what we keep about a wholesale shop, its khata and its invitation.
  */
 export const POLICY_VERSION = "2026-12-28.1";
 export const LAST_UPDATED = { en: "28 December 2026", mr: "28 डिसेंबर 2026" } as const;

@@ -5,6 +5,8 @@ import { currentLocale } from "@/lib/i18n";
 import { GoogleButton, googleErrorMessage } from "@/components/google-button";
 import { googleEnabled } from "@/lib/auth/better-auth";
 import { PolicyNotice } from "@/components/policy-notice";
+import { redirect } from "next/navigation";
+import { onWholesaleSite } from "@/lib/wholesale/host";
 export const metadata = { title: "Create an account", description: "Create an Agarwal Online account with your mobile number or your email.", robots: { index: false } };
 
 export default async function Signup({
@@ -12,6 +14,8 @@ export default async function Signup({
 }: {
   searchParams: Promise<{ error?: string; then?: string }>;
 }) {
+  // there, the sign-in page also makes new accounts
+  if (await onWholesaleSite()) redirect("/login");
   const locale = await currentLocale();
   const mr = locale === "mr";
   const query = await searchParams;

@@ -4,6 +4,7 @@ import { User } from "../db/models";
 import { hasPermission, type Role } from "../auth/permissions";
 import { phoneSchema, tenDigitMobile } from "../auth/otp";
 import { notifyPermitted } from "../engagement/service";
+import { UploadedEvidence } from "../evidence/models";
 import { newToken } from "../lists/service";
 import { gstinField, optionalField } from "../tax/gst";
 import { WholesaleInvite, WholesaleShop } from "./models";
@@ -208,6 +209,11 @@ export async function askForShop(userId: string, input: unknown) {
   const mine = await shopOf(userId);
   if (mine && mine.status !== "declined") throw new Plain("You have already asked. We’ll tell you as soon as it’s checked.");
   const data = askInput.parse({ ...(input as object), ...(mine?.photoId && !(input as { photoId?: string }).photoId ? { photoId: mine.photoId } : {}) });
+  if (data.photoId && data.photoId !== mine?.photoId) {
+    // theirs, and kept as long as the shop is, not the usual few days
+    const photo = await UploadedEvidence.updateOne({ _id: data.photoId, ownerId: userId, purpose: "wholesale-shop" }, { $unset: { expiresAt: "" } });
+    if (!photo.matchedCount) throw new Plain("Add the photo again.");
+  }
   const tell = (title: string, body: string, shopId: unknown) => notifyPermitted("settings:write", { type: "system", title, body, href: `/admin/wholesale/shops/${shopId}` });
   if (mine) {
     await WholesaleShop.updateOne({ _id: mine.id, status: "declined" }, { $set: { ...data, status: "pending" }, $unset: { reason: "" } });

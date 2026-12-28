@@ -6,6 +6,7 @@ import { Promotion } from "./promotions/models";
 import { Provider } from "./providers/models";
 import { School } from "./schools/models";
 import { SchoolKit } from "./family/models";
+import { namedRecords, recordsMatching } from "./wholesale/outside";
 import { ApprovalRequest } from "./governance/models";
 import { pickedRole, type Role } from "./auth/permissions";
 import { ORDER_NUMBER } from "./audit-details";
@@ -52,8 +53,9 @@ export async function auditRecords(keys: Iterable<string>): Promise<Map<string, 
   const numbers = all.filter((key) => ORDER_NUMBER.test(key));
   if (!wanted.length && !numbers.length) return found;
   const requests = await ApprovalRequest.find({ _id: { $in: wanted } }).select("kind targetId").lean<Doc[]>();
-  const among = { _id: { $in: [...wanted, ...requests.map((request) => String(request.targetId))] } };
-  const [products, packs, orders, people, offers, providers, schools, areas, categories, kits] = await Promise.all([
+  const either = [...wanted, ...requests.map((request) => String(request.targetId))];
+  const among = { _id: { $in: either } };
+  const [products, packs, orders, people, offers, providers, schools, areas, categories, kits, wholesale] = await Promise.all([
     Product.find(among).select("name").lean<Doc[]>(),
     ProductVariant.find(among).select("label productId").populate("productId", "name").lean<Doc[]>(),
     Order.find({ $or: [among, { number: { $in: numbers } }] }).select("number").lean<Doc[]>(),
@@ -64,6 +66,7 @@ export async function auditRecords(keys: Iterable<string>): Promise<Map<string, 
     ServiceArea.find(among).select("name").lean<Doc[]>(),
     Category.find(among).select("name").lean<Doc[]>(),
     SchoolKit.find(among).select("school className year").lean<Doc[]>(),
+    namedRecords(either),
   ]);
   const add = (list: Doc[], record: (doc: Doc) => AuditRecord) => list.forEach((doc) => found.set(String(doc._id), record(doc)));
   add(products, (doc) => ({ kind: "Product", name: english(doc.name), href: `/admin/products/${doc._id}` }));
@@ -95,6 +98,7 @@ export async function auditRecords(keys: Iterable<string>): Promise<Map<string, 
   add(areas, (doc) => ({ kind: "Delivery area", name: String(doc.name), href: `/admin/pin-codes?q=${encodeURIComponent(String(doc.name))}` }));
   add(categories, (doc) => ({ kind: "Category", name: english(doc.name), href: `/admin/categories?edit=${doc._id}#edit` }));
   add(kits, (doc) => ({ kind: "School kit", name: `${doc.school} · Class ${doc.className} · ${doc.year}`, href: `/admin/kits?edit=${doc._id}#edit` }));
+  for (const { id, ...record } of wholesale) found.set(id, record);
   for (const request of requests) {
     const target = found.get(String(request.targetId));
     found.set(String(request._id), {
@@ -108,14 +112,14 @@ export async function auditRecords(keys: Iterable<string>): Promise<Map<string, 
 
 /**
  * What a search box text can mean besides an action: a product (and so its packs), a pack, an order
- * number, a person, an offer, a provider, a school, a delivery area or a category. Returns the ids the
+ * number, a person, an offer, a provider, a school, a delivery area, a category or a wholesale record. Returns the ids the
  * trail's entries point at (approval requests for them included) and the people who took actions.
  */
 export async function auditSearch(text: string) {
   const term = new RegExp(escapeRegex(text), "i");
   const named = { $or: [{ "name.en": term }, { "name.mr": term }] };
   const ids = (list: Doc[]) => list.map((doc) => String(doc._id));
-  const [products, orders, people, offers, providers, schools, areas, categories] = await Promise.all([
+  const [products, orders, people, offers, providers, schools, areas, categories, wholesale] = await Promise.all([
     Product.find(named).select("_id").limit(50).lean<Doc[]>(),
     Order.find({ number: term }).select("_id").limit(50).lean<Doc[]>(),
     User.find({ $or: [{ name: term }, { phone: term }, { email: term }] }).select("_id").limit(50).lean<Doc[]>(),
@@ -124,13 +128,14 @@ export async function auditSearch(text: string) {
     School.find({ name: term }).select("_id").limit(50).lean<Doc[]>(),
     ServiceArea.find({ $or: [{ name: term }, { pincodes: term }] }).select("_id").limit(50).lean<Doc[]>(),
     Category.find(named).select("_id").limit(50).lean<Doc[]>(),
+    recordsMatching(term),
   ]);
   // every pack of a matching product, and packs whose own name or SKU matches
   const packs = await ProductVariant.find({ $or: [{ productId: { $in: ids(products) } }, { label: term }, { sku: term }] })
     .select("_id")
     .limit(300)
     .lean<Doc[]>();
-  const targets = [products, orders, people, offers, providers, schools, areas, categories, packs].flatMap(ids);
+  const targets = [...[products, orders, people, offers, providers, schools, areas, categories, packs].flatMap(ids), ...wholesale.map(String)];
   const requests = await ApprovalRequest.find({ targetId: { $in: targets } }).select("_id").limit(300).lean<Doc[]>();
   return { targets: [...targets, ...ids(requests)], people: ids(people) };
 }

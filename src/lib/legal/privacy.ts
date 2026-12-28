@@ -33,6 +33,9 @@ export const privacyDoc: LegalBuilder = {
               ["Reviews and ratings", "Product reviews (shown publicly), order ratings and comments (seen only by the store)."],
               ["Shared lists", "List names, items and who added them."],
               ["School accounts", "School name, contact person, phone, email, address and GSTIN; your request to join; quotations and your replies."],
+              ...(f.wholesale
+                ? [["Wholesale shops", "The shop's name, kind, address, GSTIN, mobile numbers and a photo of it if you send one; who buys for it; its orders (with a photo of a paper list if you add one), bills, rates and khata: what it owes and has paid."] as [string, string]]
+                : []),
               ["Family accounts", "If you create or join one: the family's name, the adults in it, and for each child their first name, school and class. Children have no login or account of their own."],
               ["Notifications on your device", "If you turn them on: your browser's push address and encryption keys, and a label such as \"Chrome on Android\"."],
               ["Staff and delivery partners", "Name, phone, work email and role, and the work done: packing, deliveries, cash collected and customers' ratings of deliveries."],
@@ -61,6 +64,7 @@ export const privacyDoc: LegalBuilder = {
               "To send the notifications you turned on, such as order updates, in the app and on your device; an alert when an item you asked about is back in stock; and one reminder about items left in your basket, which you can turn off in Edit profile on [your account](/account).",
               "To count visits and see which pages people use, with Google Analytics.",
               "To prevent fraud and misuse and to keep the site secure.",
+              ...(f.wholesale ? ["To decide which shops can buy wholesale, take their orders, bill them and keep their khata."] : []),
               "To meet legal duties, such as GST and accounting records and consumer law.",
             ],
           },
@@ -130,6 +134,7 @@ export const privacyDoc: LegalBuilder = {
               ["_ga, _ga_…", "Let Google Analytics tell visits apart. 2 years."],
             ],
           },
+          ...(f.wholesale ? ["A wholesale order you are putting together stays on your phone until you send it."] : []),
           "Your browser also keeps your recent searches, the site's look if you picked one, and whether you closed the rating pop-up. These stay on your device and you can clear them in your browser settings.",
           "If you install the app, it saves a small offline page on your device to show when there's no connection. Notifications you turn on are kept for that browser only; turn them off any time in [Notifications](/account/notifications).",
         ],
@@ -149,6 +154,9 @@ export const privacyDoc: LegalBuilder = {
               ["Google Analytics visit data", "2 months, then Google deletes it."],
               ["Activity records (who changed what)", `${f.auditDays} days.`],
               ["Children's details", "Until an adult in the family removes them, or the family is deleted."],
+              ...(f.wholesale
+                ? [["Wholesale invitations", "90 days after an unused one ends. It holds the mobile number it was sent to."] as [string, string], ["Wholesale shop details", "While the shop buys from us. Its bills and khata are kept as tax and accounting laws require."] as [string, string]]
+                : []),
               ["Notification devices", "Until you turn notifications off, or the push service says that browser is gone. At most 8 browsers per person."],
               ["Account, addresses, chats, complaints and reviews", "While your account is open, or until you ask us to delete them."],
               ["Orders, bills, payments and refunds", "As long as tax and accounting laws require (GST records must be kept for at least six years), even after an account is closed."],

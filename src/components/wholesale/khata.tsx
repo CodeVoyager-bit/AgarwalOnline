@@ -40,7 +40,7 @@ export function KhataLines({ entries, numbers, billHref, staff = false }: { entr
                 {entry.amountPaise < 0 ? "− " : "+ "}
                 {formatPrice(Math.abs(entry.amountPaise))}
               </strong>
-              <small>{entry.owed > 0 ? `owes ${formatPrice(entry.owed)}` : entry.owed < 0 ? `${formatPrice(-entry.owed)} in advance` : "clear"}</small>
+              <small>{entry.owed > 0 ? `${staff ? "owes" : "you owe"} ${formatPrice(entry.owed)}` : entry.owed < 0 ? `${formatPrice(-entry.owed)} in advance` : "clear"}</small>
             </span>
           </li>
         );

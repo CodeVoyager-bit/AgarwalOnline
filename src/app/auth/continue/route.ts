@@ -2,6 +2,8 @@ import { currentUser } from "@/lib/auth/session";
 import { staffHome } from "@/lib/auth/permissions";
 import { AuditLog } from "@/lib/db/models";
 import { log } from "@/lib/logger";
+import { onWholesaleSite } from "@/lib/wholesale/host";
+import { wholesaleReturn } from "@/lib/wholesale/site";
 
 export const runtime = "nodejs";
 
@@ -14,6 +16,10 @@ export async function GET(request: Request) {
   // relative, so the browser stays on the host its session cookie belongs to
   const to = (path: string) => new Response(null, { status: 303, headers: { Location: path } });
   if (!user) return to("/login?error=signin_failed");
+  if (await onWholesaleSite()) {
+    await AuditLog.create({ actorId: user.id, action: "auth.google.login", details: { site: "wholesale" } });
+    return to(wholesaleReturn(new URL(request.url).searchParams.get("then")) ?? "/");
+  }
   let mergedBasket = false;
   try {
     const { mergeGuestCart } = await import("@/lib/commerce/guest-cart");

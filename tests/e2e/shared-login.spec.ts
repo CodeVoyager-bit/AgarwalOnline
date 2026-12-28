@@ -41,6 +41,14 @@ async function signIn(page: Page, site: string, person: { email: string }) {
 }
 /** Asked from the server on that address, with the browser's own cookies. */
 async function whoOn(page: Page, site: string) {
+  if (site === WHOLESALE) {
+    await page.goto(site);
+    const menu = page.locator(".ws-header .account-menu");
+    await expect(menu.or(page.locator(".ws-signin"))).toBeVisible();
+    if (!(await menu.isVisible())) return "nobody";
+    const words = (await menu.textContent()) ?? "";
+    return [ASHA.name, BINA.name].find((name) => words.includes(name)) ?? "someone";
+  }
   await page.goto(`${site}/account`);
   // a visitor is sent on to the sign-in page just after this one opens
   const hello = page.getByRole("heading", { name: /^Hello, / });
@@ -48,6 +56,13 @@ async function whoOn(page: Page, site: string) {
   return (await hello.isVisible()) ? (await hello.innerText()).replace("Hello, ", "") : "nobody";
 }
 async function signOut(page: Page, site: string) {
+  if (site === WHOLESALE) {
+    await page.goto(site);
+    await page.locator(".ws-header .account-menu summary").click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.locator(".ws-signin")).toBeVisible();
+    return;
+  }
   await page.goto(`${site}/account`);
   await page.locator("main").getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(`${site}/`);

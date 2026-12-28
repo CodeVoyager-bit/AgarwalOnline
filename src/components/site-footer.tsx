@@ -15,6 +15,7 @@ export async function SiteFooter({
   signedIn = false,
   workspace = null,
   compact = false,
+  wholesaleHref = null,
 }: {
   locale: Locale;
   categories: CategoryLink[];
@@ -28,6 +29,8 @@ export async function SiteFooter({
   workspace?: string | null;
   /** The staff pages' one line: the shop's columns are for shoppers. */
   compact?: boolean;
+  /** Our wholesale address, once it is open to shops. */
+  wholesaleHref?: string | null;
 }) {
   const mr = locale === "mr";
   if (compact)
@@ -145,6 +148,11 @@ export async function SiteFooter({
                   <Link href="/login">{mr ? "कर्मचारी साइन इन" : "Staff sign in"}</Link>
                 </li>
               </>
+            )}
+            {wholesaleHref && (
+              <li>
+                <a href={wholesaleHref}>Wholesale for shops</a>
+              </li>
             )}
           </ul>
         </div>

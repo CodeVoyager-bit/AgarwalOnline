@@ -140,3 +140,9 @@ export function staffFloor(usual: ReturnType<typeof rateFor>, limitPercent: numb
   const floor = lowestPaise ?? (usual.normalPaise == null ? null : Math.ceil((usual.normalPaise * (100 - limitPercent)) / 100));
   return floor == null ? usual.ratePaise : Math.min(floor, usual.ratePaise ?? floor);
 }
+
+/** An item's rates as one shop sees them: its own rate alone, or the normal ones less its discount. */
+export const shopSlabs = (item: WholesaleRate, terms: ShopTerms = {}): Slab[] =>
+  terms.ownPaise
+    ? [{ minQuantity: item.slabs[0]?.minQuantity ?? item.step, pricePaise: terms.ownPaise }]
+    : item.slabs.map(({ minQuantity }) => ({ minQuantity, pricePaise: rateFor(item, minQuantity, terms).ratePaise! }));

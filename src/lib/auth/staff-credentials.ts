@@ -7,6 +7,16 @@ export function hashStaffPassword(password: string) {
   return bcrypt.hash(password, 12);
 }
 
+/** Signs in with a password: a credential record, or a staff password not yet moved into one. */
+export async function hasPassword(userId: unknown) {
+  const id = new mongoose.Types.ObjectId(String(userId));
+  const credential = await mongoose.connection
+    .collection("authAccounts")
+    .findOne({ userId: id, providerId: "credential" }, { projection: { password: 1 } });
+  if (credential?.password) return true;
+  return Boolean((await User.findById(id).select("+passwordHash"))?.passwordHash);
+}
+
 /** Create or replace the Better Auth credential record a user signs in with. */
 export async function upsertCredential(
   userId: string,

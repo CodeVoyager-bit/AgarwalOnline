@@ -14,6 +14,12 @@ const PARENTS: [RegExp, string][] = [
   [/^\/lists\/[^/]+$/, "/"],
   // the Tally portal's sheets are in its menu; there is no list of them
   [/^\/tally\/sheets\/[^/]+$/, "/tally"],
+  // wholesale: each list's own list is the menu, and a shop's bills are listed in its khata
+  [/^\/admin\/wholesale\/[^/]+$/, "/admin"],
+  [/^\/wholesale\/bills\/[^/]+$/, "/wholesale/khata"],
+  [/^\/wholesale\/invite\/[^/]+$/, "/wholesale"],
+  // a wholesale bill's view-only link
+  [/^\/wb\/[^/]+$/, "/"],
   // a quotation's view-only link, often opened from WhatsApp or email
   [/^\/q\/[^/]+$/, "/"],
   // an order's view-only bill link, sent on WhatsApp

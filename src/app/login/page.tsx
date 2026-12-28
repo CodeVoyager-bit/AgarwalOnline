@@ -7,6 +7,8 @@ import { returnPath } from "@/lib/return-path";
 import { PolicyNotice } from "@/components/policy-notice";
 import { currentUser } from "@/lib/auth/session";
 import { onTallySite } from "@/lib/tally/host";
+import { onWholesaleSite } from "@/lib/wholesale/host";
+import { wholesaleReturn } from "@/lib/wholesale/site";
 import { redirect } from "next/navigation";
 export const metadata = { title: "Sign in", description: "Sign in with your mobile number or email to order from Agarwal Online.", robots: { index: false } };
 
@@ -35,6 +37,25 @@ export default async function Login({
         <p>Use the mobile number the owner added. If it has no password yet, we’ll send a code to it so you can set one.</p>
         <AuthForm locale="en" mock={mock} />
         <PolicyNotice kind="signin" locale="en" google={false} className="form-notice auth-legal" />
+      </section>
+    );
+  }
+  // the wholesale address: the same accounts as the shop, and back to the page or invitation they came for
+  if (await onWholesaleSite()) {
+    const to = wholesaleReturn(then) ?? undefined;
+    if (await currentUser()) redirect(to ?? "/");
+    return (
+      <section className="auth-card">
+        <h1>Sign in to Agarwal Wholesale</h1>
+        <p>Use the same mobile number or email, and password, as on Agarwal Online. You stay signed in on both.</p>
+        {error && (
+          <p role="alert" className="error-message">
+            {error === "account_not_linked" ? "You already have an account with this email. Sign in to it below with its email and password." : googleErrorMessage(error)}
+          </p>
+        )}
+        {googleEnabled() && <GoogleButton then={to} />}
+        <AuthForm locale="en" initialMode={existingEmail ? "email" : "password"} then={to} mock={mock} />
+        <PolicyNotice kind="signin" locale="en" google={googleEnabled()} className="form-notice auth-legal" />
       </section>
     );
   }

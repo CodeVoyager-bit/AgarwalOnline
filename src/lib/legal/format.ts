@@ -41,4 +41,5 @@ export const DEFAULT_FACTS: LegalFacts = {
   evidenceDays: 90,
   auditDays: 730,
   upiAtDoor: false,
+  wholesale: false,
 };

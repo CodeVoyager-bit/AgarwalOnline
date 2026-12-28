@@ -1,9 +1,10 @@
 import { googleSignInAction } from "@/lib/auth/actions";
 
 /** "Continue with Google" for the sign-in and sign-up pages. A plain form, so it works before JavaScript loads. */
-export function GoogleButton({ mr = false }: { mr?: boolean }) {
+export function GoogleButton({ mr = false, then }: { mr?: boolean; /** The wholesale page to come back to. */ then?: string }) {
   return (
     <form action={googleSignInAction} className="google-signin">
+      {then && <input type="hidden" name="then" value={then} />}
       <button className="google-button">
         <GoogleMark />
         {mr ? "Google ने पुढे चला" : "Continue with Google"}

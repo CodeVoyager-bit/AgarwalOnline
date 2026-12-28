@@ -25,14 +25,13 @@ import { KeyboardAware } from "@/components/keyboard-aware";
 import { ServiceWorker } from "@/components/service-worker";
 import { pushPublicKey } from "@/lib/push/service";
 import { getEnv } from "@/lib/env";
-import { wholesaleOn } from "@/lib/wholesale/switches";
 import { shopSettings } from "@/lib/settings/shop";
 import { cornerVars, themeOf, themeVars } from "@/lib/settings/themes";
 import { Analytics } from "@/components/analytics";
 import { TallyFrame, tallyMetadata } from "@/components/tally-frame";
 import { onTallySite } from "@/lib/tally/host";
 import { WholesaleFrame, wholesaleMetadata } from "@/components/wholesale/frame";
-import { onWholesaleSite } from "@/lib/wholesale/host";
+import { onWholesaleSite, wholesaleUrl } from "@/lib/wholesale/host";
 
 const display = localFont({
   src: "../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2",
@@ -102,7 +101,7 @@ export default async function RootLayout({
   const onTally = await onTallySite();
   // and so has the wholesale one (src/app/wholesale)
   const onWholesale = await onWholesaleSite();
-  const [locale, categories, sections, user, areas, onOffer, front, wholesale] = await Promise.all([
+  const [locale, categories, sections, user, areas, onOffer, front, trade] = await Promise.all([
     currentLocale(),
     catalogCategories(),
     catalogSections(),
@@ -111,7 +110,7 @@ export default async function RootLayout({
     // "Offers" and "Deals" only when something really sells below MRP
     anyOnOffer(),
     shopSettings("storefront"),
-    wholesaleOn(),
+    shopSettings("wholesale"),
   ]);
   // the colours the owners picked in Customize → Shop front (src/lib/settings/themes.ts)
   const theme = themeOf(front.theme, front);
@@ -168,7 +167,7 @@ export default async function RootLayout({
               staffRole={staffRole}
               staffUser={user && staffRole ? { name: user.name, phone: user.phone, email: user.email } : null}
               locale={locale}
-              wholesale={wholesale}
+              wholesale={trade.mode !== "off"}
               header={<Header locale={locale} categories={categories} sections={sections} offers={onOffer} />}
               footer={
                 <SiteFooter
@@ -178,6 +177,7 @@ export default async function RootLayout({
                   offers={onOffer}
                   signedIn={Boolean(user)}
                   workspace={user ? staffHome(user.roles) : null}
+                  wholesaleHref={trade.mode === "live" && trade.open ? wholesaleUrl() : null}
                 />
               }
               staffFooter={<SiteFooter locale={locale} categories={categories} areas={areas} compact />}

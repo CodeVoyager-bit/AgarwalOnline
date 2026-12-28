@@ -2,14 +2,16 @@ import Link from "next/link";
 import { currentLocale } from "@/lib/i18n";
 import { catalogCategories } from "@/lib/catalog/queries";
 import { onTallySite } from "@/lib/tally/host";
+import { onWholesaleSite } from "@/lib/wholesale/host";
 
 export default async function NotFound() {
-  if (await onTallySite())
+  const [onTally, onWholesale] = await Promise.all([onTallySite(), onWholesaleSite()]);
+  if (onTally || onWholesale)
     return (
       <div className="auth-card empty-state">
         <h1>We couldn’t find that page.</h1>
         <Link className="primary-button" href="/">
-          Go to Bills
+          {onTally ? "Go to Bills" : "Go to the home page"}
         </Link>
       </div>
     );

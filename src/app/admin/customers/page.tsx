@@ -10,20 +10,27 @@ import { Address, Order } from "@/lib/commerce/models";
 import { PageHeading } from "@/components/page-heading";
 import { FilterBar } from "@/components/filter-bar";
 import { escapeRegex } from "@/lib/escape-regex";
+import { hasPermission } from "@/lib/auth/permissions";
+import { wholesalers } from "@/lib/wholesale/shops";
+import { wholesaleOn } from "@/lib/wholesale/switches";
 export const metadata = { title: "Customers", robots: { index: false } };
 
 
 export default async function CustomersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; show?: string }>;
+  searchParams: Promise<{ q?: string; show?: string; kind?: string }>;
 }) {
-  await requirePage("order:manage");
+  const me = await requirePage("order:manage");
   const params = await searchParams;
+  // their shops, once there is a wholesale side to see
+  const trade = hasPermission(me.roles, "wholesale:manage") && (await wholesaleOn()) ? await wholesalers() : null;
+  const onlyTrade = Boolean(trade && params.kind === "wholesale");
   const { q = "" } = params;
   const term = q.trim().slice(0, 80);
   const customers = await User.find({
     roles: "customer",
+    ...(onlyTrade ? { _id: { $in: [...trade!.keys()] } } : {}),
     ...(term
       ? {
           $or: [
@@ -55,11 +62,20 @@ export default async function CustomersPage({
         title="Customers"
         lead="Who orders from the store, how much and how recently, for support and delivery questions."
       />
-      <FilterBar label="Find customers" submitLabel="Find" clearHref={term ? "/admin/customers" : undefined}>
+      <FilterBar label="Find customers" submitLabel="Find" clearHref={term || onlyTrade ? "/admin/customers" : undefined}>
         <label>
           Name or phone
           <input name="q" defaultValue={term} maxLength={80} placeholder="Priya or 98765" />
         </label>
+        {trade && (
+          <label>
+            Who
+            <select name="kind" defaultValue={onlyTrade ? "wholesale" : ""}>
+              <option value="">Everyone</option>
+              <option value="wholesale">Wholesalers</option>
+            </select>
+          </label>
+        )}
       </FilterBar>
       <p className="results-line" role="status">
         <span>
@@ -94,6 +110,11 @@ export default async function CustomersPage({
                     "Google sign-in, no mobile yet"
                   )}
                 </small>
+                {trade?.has(String(customer._id)) && (
+                  <small>
+                    Wholesaler: <Link href={`/admin/wholesale/shops/${trade.get(String(customer._id))!.id}`}>{trade.get(String(customer._id))!.name}</Link>
+                  </small>
+                )}
               </>
             ),
           },

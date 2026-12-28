@@ -38,6 +38,9 @@ import { ProductCard } from "@/components/product-card";
 import { catalog } from "@/lib/catalog/queries";
 import { buyAgain } from "@/lib/catalog/buy-again";
 import { representsActiveSchool } from "@/lib/schools/membership";
+import { wholesaleUrl } from "@/lib/wholesale/host";
+import { shopOf } from "@/lib/wholesale/shops";
+import { wholesaleOn } from "@/lib/wholesale/switches";
 export const metadata = { title: "Your account", robots: { index: false } };
 export default async function Account({
   searchParams,
@@ -51,6 +54,7 @@ export default async function Account({
   const mr = locale === "mr";
   const profile = await User.findById(user.id).select("preferredPaymentMethod substitutionPreference basketReminders");
   const representsSchool = await representsActiveSchool(user.id, user.roles);
+  const tradeShop = (await wholesaleOn()) ? await shopOf(user.id) : null;
   const customerOverview = await Promise.all([
           Order.findOne({
             customerId: user.id,
@@ -223,6 +227,7 @@ export default async function Account({
                 "/delete-account",
                 ShieldCheck,
               ],
+              ...(tradeShop ? [["Wholesale", `Rates, orders and khata of ${tradeShop.name}`, wholesaleUrl(), Store]] : []),
               ...(representsSchool
                 ? [
                     [

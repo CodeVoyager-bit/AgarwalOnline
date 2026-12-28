@@ -13,8 +13,8 @@ export async function runRetention() {
   const env = getEnv();
   await connectDB();
   const now = new Date();
-  // product photos never expire, even if an older upload still carries a date
-  const expiredEvidence = { expiresAt: { $lte: now }, purpose: { $ne: "product" } };
+  // product and wholesale item photos never expire, even if an older upload still carries a date
+  const expiredEvidence = { expiresAt: { $lte: now }, purpose: { $nin: ["product", "wholesale-item"] } };
   const expired = await UploadedEvidence.find(expiredEvidence).select(
     "provider storageKey",
   );

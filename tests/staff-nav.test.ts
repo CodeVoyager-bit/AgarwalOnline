@@ -9,9 +9,12 @@ const groups = (role: Parameters<typeof rolesFor>[0]) => navFor(rolesFor(role)).
 
 describe("staff menu", () => {
   it("shows each role only the groups it can use", () => {
-    expect(groups("super-admin")).toEqual(["today", "products", "customers", "money", "schools", "setup"]);
+    expect(groups("super-admin")).toEqual(["today", "products", "customers", "money", "schools", "wholesale", "setup"]);
     // an admin's Setup holds only Delivery PIN codes
-    expect(groups("admin")).toEqual(["today", "products", "customers", "money", "setup"]);
+    expect(groups("admin")).toEqual(["today", "products", "customers", "money", "wholesale", "setup"]);
+    // the counter opens nothing but wholesale's bill, orders and the day's bills; switched off, nobody sees any of it
+    expect(navFor(rolesFor("counter")).flatMap((group) => group.items.map((item) => item.key))).toEqual(["wholesaleBill", "wholesaleOrders", "wholesaleBills"]);
+    expect(navFor(rolesFor("super-admin"), false).map((group) => group.key)).not.toContain("wholesale");
     expect(groups("delivery")).toEqual(["delivery"]);
     expect(groups(null)).toEqual([]);
     const money = navFor(rolesFor("admin")).find((group) => group.key === "money");

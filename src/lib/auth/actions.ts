@@ -10,6 +10,7 @@ import { phoneSchema } from "./otp";
 import { getAuth } from "./better-auth";
 import {
   ensureStaffCredential,
+  hasPassword,
   hashStaffPassword,
   upsertCredential,
 } from "./staff-credentials";
@@ -22,6 +23,8 @@ import { staffHome, type Role } from "./permissions";
 import { returnPath } from "../return-path";
 import { currentUser } from "./session";
 import { onTallySite } from "../tally/host";
+import { onWholesaleSite, wholesaleUrl } from "../wholesale/host";
+import { wholesaleReturn } from "../wholesale/site";
 import { absorbBlocker, absorbGoogleAccount } from "./merge";
 import { sendClaimCode } from "./claim";
 import { isPlaceholderEmail } from "../email/send";
@@ -47,15 +50,6 @@ function identity(form: FormData) {
 type Who = ReturnType<typeof identity>;
 const keyOf = (who: Who) => (who.by === "email" ? who.email : who.phone);
 const findBy = (who: Who) => User.findOne(who.by === "email" ? { email: who.email } : { phone: who.phone });
-/** Signs in with a password: a credential record, or a staff password not yet moved into one. */
-async function hasPassword(userId: unknown) {
-  const id = new mongoose.Types.ObjectId(String(userId));
-  const credential = await mongoose.connection
-    .collection("authAccounts")
-    .findOne({ userId: id, providerId: "credential" }, { projection: { password: 1 } });
-  if (credential?.password) return true;
-  return Boolean((await User.findById(id).select("+passwordHash"))?.passwordHash);
-}
 const NOT_ADDED = "This can’t open Tally. Ask the shop’s owner to add your mobile number, then sign in with it.";
 async function checkOrigin() {
   const origin = (await headers()).get("origin");
@@ -86,6 +80,8 @@ function landing(roles: readonly Role[], mergedBasket: boolean) {
 async function afterSignIn(form: FormData, target: string) {
   // the Tally portal has none of the shop's pages to go back to
   if (await onTallySite()) return "/";
+  // the wholesale address: back to the invitation or the page they came for
+  if (await onWholesaleSite()) return wholesaleReturn(form.get("then")) ?? "/";
   if (form.get("then") === "connect-google") return "/account?connect=google";
   // back to where they started: checkout, a product, a shared list…
   return returnPath(form.get("then")) ?? target;
@@ -300,14 +296,19 @@ export async function verifyOTPAction(
   redirect(target);
 }
 /** Starts Google sign-in. Better Auth sets its state cookie through nextCookies(); we then follow its URL. */
-export async function googleSignInAction() {
+export async function googleSignInAction(form?: FormData) {
   await checkOrigin();
+  // Google always comes back to the shop's own address; from there these lead to the one they started on
+  const wholesale = await onWholesaleSite();
+  const site = wholesale ? wholesaleUrl("/").replace(/\/$/, "") : "";
+  const then = wholesale ? wholesaleReturn(form?.get("then")) : null;
+  const back = `${site}/auth/continue${then ? `?then=${encodeURIComponent(then)}` : ""}`;
   const { url } = await getAuth().api.signInSocial({
     body: {
       provider: "google",
-      callbackURL: "/auth/continue",
-      newUserCallbackURL: "/auth/continue?new=1",
-      errorCallbackURL: "/login",
+      callbackURL: back,
+      newUserCallbackURL: `${back}${then ? "&" : "?"}new=1`,
+      errorCallbackURL: `${site}/login`,
       disableRedirect: true,
     },
     headers: await headers(),

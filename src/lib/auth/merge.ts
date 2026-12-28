@@ -10,6 +10,7 @@ import { ProductReview } from "../reviews/models";
 import { UploadedEvidence } from "../evidence/models";
 import { Family } from "../family/models";
 import { ShoppingList } from "../lists/models";
+import { bothBuy, moveBuyer } from "../wholesale/outside";
 
 /** Everything a customer can own. A Google account that owns any of it is never folded away. */
 const OWNED: [mongoose.Model<unknown>, string][] = [
@@ -45,6 +46,9 @@ export async function absorbBlocker(fromId: string, intoId: string) {
   for (const [model, field] of OWNED)
     if (await model.exists({ [field]: id }))
       return "This Google account already has its own orders or details. Please contact the store to combine the two accounts.";
+  // the shop it buys for moves across too, unless the other account buys for one already: nobody buys for two
+  if (await bothBuy(id, new mongoose.Types.ObjectId(intoId)))
+    return "Both accounts buy for a wholesale shop. Please contact the store to combine them.";
   return null;
 }
 
@@ -79,6 +83,7 @@ export async function absorbGoogleAccount(fromId: string, intoId: string) {
     // a board they shared with themselves stays just theirs, not theirs and also shared with them
     await ShoppingList.updateMany({ collaborators: from, ownerId: { $ne: into } }, { $addToSet: { collaborators: into } }, { session });
     await ShoppingList.updateMany({ collaborators: from }, { $pull: { collaborators: from } }, { session });
+    await moveBuyer(from, into, session);
     await Notification.deleteMany({ userId: from }).session(session);
     await mongoose.connection.collection("authSessions").deleteMany({ userId: from }, { session });
     await User.deleteOne({ _id: from }).session(session);

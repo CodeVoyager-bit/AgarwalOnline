@@ -2,6 +2,7 @@ import Link from "next/link";
 import { currentLocale } from "@/lib/i18n";
 import { currentUser } from "@/lib/auth/session";
 import { onTallySite } from "@/lib/tally/host";
+import { onWholesaleSite } from "@/lib/wholesale/host";
 export const metadata = { title: "Access restricted", robots: { index: false } };
 
 export default async function Forbidden() {
@@ -16,6 +17,7 @@ export default async function Forbidden() {
         </Link>
       </section>
     );
+  const wholesale = await onWholesaleSite();
   // someone signed out has no account to blame yet: they need to sign in first
   return (
     <section className="auth-card empty-state utility-card">
@@ -30,8 +32,8 @@ export default async function Forbidden() {
             ? "हे पान उघडण्यासाठी आधी साइन इन करा."
             : "Sign in to open this page."}
       </p>
-      <Link className="primary-button" href={user ? "/account" : "/login"}>
-        {user ? (mr ? "तुमच्या खात्यावर जा" : "Go to your account") : mr ? "साइन इन करा" : "Sign in"}
+      <Link className="primary-button" href={wholesale && user ? "/" : user ? "/account" : "/login"}>
+        {wholesale && user ? "Go to the home page" : user ? (mr ? "तुमच्या खात्यावर जा" : "Go to your account") : mr ? "साइन इन करा" : "Sign in"}
       </Link>
     </section>
   );
