@@ -52,13 +52,13 @@ const toItem = (doc: ItemDoc, owner: boolean): Item => ({
 });
 
 /** The whole wholesale list, by name. A few hundred short lines: pages search it in the browser. */
-export async function itemList({ owner = false }: { owner?: boolean } = {}): Promise<Item[]> {
+export async function itemList({ owner = false, limits = false }: { owner?: boolean; /** With each item's lowest rate, which staff are held to. */ limits?: boolean } = {}): Promise<Item[]> {
   await connectDB();
   const docs = await WholesaleItem.find()
-    .select(owner ? "+costPaise" : "-lowestPaise")
+    .select(owner ? "+costPaise" : limits ? "" : "-lowestPaise")
     .sort({ name: 1 })
     .lean<ItemDoc[]>();
-  return docs.map((doc) => toItem(doc, owner));
+  return docs.map((doc) => ({ ...toItem(doc, owner), ...(limits ? { lowestPaise: doc.lowestPaise } : {}) }));
 }
 export async function itemById(id: string, owner: boolean) {
   await connectDB();

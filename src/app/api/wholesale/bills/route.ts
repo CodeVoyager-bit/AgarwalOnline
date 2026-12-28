@@ -1,7 +1,10 @@
 import { currentUser } from "@/lib/auth/session";
 import { isAllowedOrigin } from "@/lib/auth/origin";
 import { getEnv } from "@/lib/env";
-import { makeBill } from "@/lib/wholesale/bills";
+import { billLinkCode, makeBill } from "@/lib/wholesale/bills";
+import type { SavedBill } from "@/lib/wholesale/counter";
+import { paperText } from "@/lib/wholesale/paper";
+import { linkTo } from "@/lib/wholesale/paper-request";
 import { sayWhy } from "@/lib/wholesale/staff";
 
 /**
@@ -14,9 +17,10 @@ export async function POST(request: Request) {
   if (!user) return Response.json({ error: "You’ve been signed out. Sign in in another tab, then save again: this bill stays here." }, { status: 401 });
   try {
     const bill = await makeBill(user.id, await request.json());
-    return Response.json({ bill: { id: bill.id, number: bill.number, totalPaise: bill.totalPaise, udhaarPaise: bill.udhaarPaise, name: bill.buyer.name, test: bill.test } });
+    return Response.json({
+      bill: { id: bill.id, number: bill.number, totalPaise: bill.totalPaise, udhaarPaise: bill.udhaarPaise, name: bill.buyer.name, phone: bill.buyer.phone, test: bill.test, text: `${paperText(bill)} ${linkTo(await billLinkCode(bill.id))}` } satisfies SavedBill,
+    });
   } catch (error) {
-    const said = sayWhy(error);
-    return Response.json({ error: said }, { status: 422 });
+    return Response.json({ error: sayWhy(error) }, { status: 422 });
   }
 }

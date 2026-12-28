@@ -124,6 +124,8 @@ export const billInput = z.object({
   sent: z.boolean().default(false),
   note: text(200),
   orderId: recordId.optional(),
+  /** How often the page had to send it before it got through: the count that says whether billing without internet is worth building. */
+  waited: z.number().int().min(0).max(100_000).optional(),
   /** The total the screen showed. The server works it out again, and a difference stops the save. */
   totalPaise: paise,
 });
@@ -203,7 +205,13 @@ export async function makeBill(actorId: string, input: unknown): Promise<Bill> {
   const actor = await worker(actorId, "wholesale:bill");
   return together(async (session) => {
     const already = await WholesaleBill.findOne({ requestId: data.requestId }).session(session).lean<BillDoc>();
-    if (already) return toBill(already);
+    if (already) {
+      const bill = toBill(already);
+      // the first try got through after all, and the bill was changed on the page since
+      const same = bill.totalPaise === data.totalPaise && bill.shopId === data.shopId && bill.lines.length === data.lines.length && bill.lines.every((line, index) => line.quantity === data.lines[index].quantity && line.ratePaise === data.lines[index].ratePaise);
+      if (!same) throw new Plain(`This bill was already saved as ${bill.number}, before the last changes. Open it under Bills; if it isn’t right, press “Wrong bill” there.`);
+      return bill;
+    }
     const shop = data.shopId ? await holdShop(data.shopId, session) : null;
     if (data.shopId && !shop) throw new Plain("That shop isn’t in the list any more.");
     const lines = await pricedLines(actor, data, shop, session);
@@ -255,6 +263,7 @@ export async function makeBill(actorId: string, input: unknown): Promise<Bill> {
           beforePaise,
           sent: data.sent || undefined,
           note: data.note,
+          waited: data.waited || undefined,
           orderId: data.orderId,
           by: oid(actor.id),
           byName: actor.name,
@@ -536,3 +545,8 @@ export async function dayTotal(from: string, to = from) {
   };
 }
 export const today = () => istDate(new Date());
+/** How many bills since the first of the month had to wait for the internet at the counter. */
+export async function billsThatWaited() {
+  await connectDB();
+  return WholesaleBill.countDocuments({ waited: { $gt: 0 }, createdAt: { $gte: dayStart(`${today().slice(0, 7)}-01`) } });
+}

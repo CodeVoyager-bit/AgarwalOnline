@@ -217,6 +217,8 @@ const billSchema = new Schema(
     beforePaise: paise,
     /** "Given at the shop", or sent to them. */
     sent: Boolean,
+    /** How often the counter had to send it before it got through. */
+    waited: Number,
     note: { type: String, trim: true, maxlength: 200 },
     orderId: ref("WholesaleOrder"),
     /** Goes up with every return, so two returns at once can't both take back the same goods. */
