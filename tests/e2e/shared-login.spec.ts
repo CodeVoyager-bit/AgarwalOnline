@@ -67,12 +67,14 @@ async function signOut(page: Page, site: string) {
   await page.locator("main").getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(`${site}/`);
 }
-const cookie = async (context: BrowserContext, name: string) => (await context.cookies()).filter((c) => c.name === name);
+/** On https, as on the live site, the browser holds it under a stricter name. */
+const named = (name: string) => (SHOP.startsWith("https:") ? `__Secure-${name}` : name);
+const cookie = async (context: BrowserContext, name: string) => (await context.cookies()).filter((c) => c.name === named(name));
 /** The browser as it is before this change goes live: the same login, under the old name, on the shop only. */
 async function asBefore(context: BrowserContext) {
   const [now] = await cookie(context, "ags_login");
   await context.clearCookies();
-  await context.addCookies([{ name: "ags_session", value: now.value, url: SHOP, httpOnly: true, sameSite: "Lax", expires: now.expires }]);
+  await context.addCookies([{ name: named("ags_session"), value: now.value, url: SHOP, secure: SHOP.startsWith("https:"), httpOnly: true, sameSite: "Lax", expires: now.expires }]);
 }
 
 test("signing in or out on one address counts on all of them", async ({ page, context }) => {

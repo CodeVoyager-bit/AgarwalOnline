@@ -52,6 +52,11 @@ async function signIn(page: Page, site: string, person: { email: string }) {
   await page.waitForURL((url) => url.pathname !== "/login");
 }
 const phone = async (browser: Browser) => (await browser.newContext({ ...devices["Pixel 7"] })).newPage();
+/** Opens a staff page and waits for all of it: while it streams in, a part is there twice for a moment, once hidden. */
+async function openStaff(page: Page, path: string) {
+  await page.goto(`${SHOP}${path}`);
+  await expect(page.locator("div[hidden][id^='S:']")).toHaveCount(0);
+}
 /** Asked by the page itself, with its own login: only the browser knows where agarwal.test is. */
 const ask = (page: Page, path: string) => page.evaluate(async (url) => { const answer = await fetch(url); return { status: answer.status, text: await answer.text() }; }, path);
 const itemsInDb = async () =>
@@ -63,7 +68,7 @@ const itemsInDb = async () =>
 
 test("switched off, nobody sees it; the owner switches testing on and bills a walk-in", async ({ page, browser }) => {
   await signIn(page, SHOP, OWNER);
-  await page.goto(`${SHOP}/admin/wholesale/bill`);
+  await openStaff(page, "/admin/wholesale/bill");
   await expect(page).toHaveURL(/\/super-admin#wholesale$/);
   await expect(page.getByRole("link", { name: "New bill", exact: true }).and(page.locator("nav a"))).toHaveCount(0);
   const visitor = await phone(browser);
@@ -75,7 +80,7 @@ test("switched off, nobody sees it; the owner switches testing on and bills a wa
   await section.getByRole("button", { name: "Save wholesale" }).click();
   await expect(section.getByText("Wholesale settings saved.")).toBeVisible();
   await itemsInDb();
-  await page.goto(`${SHOP}/admin/wholesale/bill`);
+  await openStaff(page, "/admin/wholesale/bill");
   await page.getByRole("combobox", { name: "Items" }).fill("reyn");
   await page.keyboard.press("Enter");
   await page.keyboard.type("2");
@@ -102,7 +107,7 @@ test("an invited shop registers on its phone, orders, and sees its bill and khat
   await freshLimits();
   await itemsInDb();
   await signIn(page, SHOP, OWNER);
-  await page.goto(`${SHOP}/admin/wholesale/shops/invite`);
+  await openStaff(page, "/admin/wholesale/shops/invite");
   await page.getByLabel(/^Shop’s name or a note/).fill("Pen shop, Roha");
   await page.getByRole("button", { name: "Make the invitation" }).click();
   await expect(page.getByRole("heading", { name: "Send this to someone you trust" })).toBeVisible();
@@ -155,7 +160,7 @@ test("an invited shop registers on its phone, orders, and sees its bill and khat
 
   // staff answer: the pens in full, and a rate for what was written in words, so the shop must say OK
   const order = (await WholesaleOrder.findOne())!;
-  await page.goto(`${SHOP}/admin/wholesale/orders/${order._id}`);
+  await openStaff(page, `/admin/wholesale/orders/${order._id}`);
   await page.getByRole("button", { name: "We have it all" }).click();
   await page.getByLabel("Rate for one Blue chart paper, in rupees").fill("8");
   await page.getByRole("button", { name: /^Send the answer · ₹1,110/ }).click();
@@ -167,7 +172,7 @@ test("an invited shop registers on its phone, orders, and sees its bill and khat
 
   // udhaar for this shop, then the bill from the order
   await WholesaleShop.updateOne({ name: "Sai Stationery" }, { creditLimitPaise: 500000, creditDays: 15 });
-  await page.goto(`${SHOP}/admin/wholesale/bill?order=${order._id}`);
+  await openStaff(page, `/admin/wholesale/bill?order=${order._id}`);
   await expect(page.getByRole("heading", { name: "Sai Stationery" })).toBeVisible();
   await expect(page.getByText("udhaar left ₹5,000")).toBeVisible();
   await page.getByLabel("GST rate of Blue chart paper").selectOption("5");
@@ -216,7 +221,7 @@ test("a shop asks without an invitation, and waits for the owner", async ({ page
 
   await signIn(page, SHOP, OWNER);
   const { _id } = (await WholesaleShop.findOne({ name: "Om General Stores" }))!;
-  await page.goto(`${SHOP}/admin/wholesale/shops/${_id}`);
+  await openStaff(page, `/admin/wholesale/shops/${_id}`);
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByText("Approved", { exact: true })).toBeVisible();
   await shop.goto(`${WHOLESALE}/items`);

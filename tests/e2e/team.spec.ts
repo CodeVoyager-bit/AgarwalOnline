@@ -132,10 +132,8 @@ test("only Tech changes the credits, and the card shows what Tech saves", async 
 test("Staff shows who is a customer, who is staff, where to change a role, and lets an owner become Tech", async ({ browser }, info) => {
   const owner = await signedIn(browser, info, "owner");
   await owner.goto("/super-admin/staff");
-  // someone without a staff role: a customer now, and nothing picked for them
-  const shopper = owner.getByRole("row", { name: /Team Shopper/ });
-  await expect(shopper.getByText("Customer", { exact: true })).toBeVisible();
-  await expect(shopper.getByLabel("Role for Team Shopper")).toHaveValue("");
+  // someone without a staff role is offered with an Add button, which opens the roles
+  await expect(owner.getByRole("button", { name: "Add Team Shopper to the team" })).toBeVisible();
   // the team list: Change role for the others, never for yourself
   const team = owner.getByRole("table", { name: /Team accounts/ });
   await expect(team.getByRole("row", { name: /Team Tech/ }).getByRole("link", { name: "Change role" })).toBeVisible();
