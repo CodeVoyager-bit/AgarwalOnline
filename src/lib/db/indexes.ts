@@ -23,6 +23,7 @@ const MODEL_FILES = [
   () => import("../push/models"),
   () => import("../reviews/models"),
   () => import("../schools/models"),
+  () => import("../tally/models"),
 ];
 
 /**

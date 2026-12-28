@@ -108,7 +108,7 @@ test("an owner lets people in, and the accountant sees only Tally", async ({ bro
 
   // the admin is in at once, still an admin on the shop's own address
   await admin.getByRole("link", { name: "Try again" }).click();
-  await expect(admin.getByRole("heading", { name: "Bills", exact: true })).toBeVisible();
+  await expect(admin.getByRole("heading", { name: "Make a file", exact: true })).toBeVisible();
 
   // the accountant's first time: a code to the number, then a password of their own
   await accountant.reload();
@@ -118,7 +118,7 @@ test("an owner lets people in, and the accountant sees only Tally", async ({ bro
   await accountant.getByLabel("Confirm password").fill(PASSWORD);
   await accountant.getByLabel("Verification code").fill("246810");
   await accountant.getByRole("button", { name: "Save password & sign in" }).click();
-  await expect(accountant.getByRole("heading", { name: "Bills", exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(accountant.getByRole("heading", { name: "Make a file", exact: true })).toBeVisible({ timeout: 60_000 });
   expect(accountant.url()).toBe(`${TALLY}/`);
 
   // ledgers, then the name the bill waits for
@@ -134,7 +134,7 @@ test("an owner lets people in, and the accountant sees only Tally", async ({ bro
   await expect(accountant.getByText("Ledgers saved.")).toBeVisible();
   await expect(goods.getByLabel("Sales")).toHaveValue("Sales 18%");
   await shot(accountant, "ledgers");
-  await menu.getByRole("link", { name: "Bills" }).click();
+  await menu.getByRole("link", { name: "Website bills" }).click();
   await accountant.getByRole("table", { name: "Names to fill in" }).getByRole("link", { name: itemName }).click();
   await expect(menu.getByRole("link", { name: "Item names" })).toHaveAttribute("aria-current", "page");
   await accountant.getByLabel(itemName).fill("Tally item & one");
@@ -142,10 +142,11 @@ test("an owner lets people in, and the accountant sees only Tally", async ({ bro
   await expect(accountant.getByRole("heading", { name: "Nothing to fill in" })).toBeVisible();
 
   // the file, and what is in it
-  await menu.getByRole("link", { name: "Bills" }).click();
-  await accountant.getByRole("button", { name: "Make a file with 1 bill" }).click();
-  await expect(accountant.getByText("File made with 1 bill.")).toBeVisible();
-  await shot(accountant, "bills");
+  await menu.getByRole("link", { name: "Make a file" }).click();
+  await expect(accountant.getByRole("row", { name: "Website bills" })).toContainText("₹236");
+  await accountant.getByRole("button", { name: "Make the file" }).click();
+  await expect(accountant.getByText("File made with 1 entry.")).toBeVisible();
+  await shot(accountant, "file");
   const link = accountant.getByRole("link", { name: "Download", exact: true });
   const [download] = await Promise.all([accountant.waitForEvent("download"), link.click()]);
   expect(download.suggestedFilename()).toMatch(/^tally-.*-1-bills\.xml$/);
@@ -175,4 +176,128 @@ test("an owner lets people in, and the accountant sees only Tally", async ({ bro
   // the admin has no Tally in its menu; an old bookmark leads to the portal
   await owner.goto("/super-admin/tally");
   await owner.waitForURL(`${TALLY}/**`);
+});
+
+test("a bank statement, a purchase bill and an own kind of entry go into one file", async ({ browser }, info) => {
+  test.setTimeout(5 * 60_000);
+  const page = await open(browser, info, TALLY, "owner");
+  const shot = async (name: string) => {
+    if (out) await page.screenshot({ path: `${out}/${info.project.name}-tally-${name}.png` });
+  };
+  const menu = page.getByRole("navigation", { name: "Tally" });
+  const saved = () => expect(page.getByText("All changes saved")).toBeVisible();
+  const cell = (label: string, row: number) => page.getByLabel(`${label}, row ${row}`, { exact: true });
+
+  // the bank's ledger, then its statement: two payments to the same person and money in
+  await menu.getByRole("link", { name: "Bank statement" }).click();
+  await page.getByRole("link", { name: "Setup" }).click();
+  await page.getByLabel("This account’s ledger in Tally").fill("HDFC Bank");
+  await page.getByRole("button", { name: "Save setup" }).click();
+  await page.getByRole("link", { name: "Open the sheet" }).click();
+  await page.getByRole("button", { name: "Add a statement" }).click();
+  const statement = [
+    "HDFC BANK LTD,,,,,,",
+    "Date,Narration,Chq./Ref.No.,Value Dt,Withdrawal Amt.,Deposit Amt.,Closing Balance",
+    '05/12/26,UPI-RAMESH K-ramesh@ok-HDFC0001-6123-Tempo,6123,05/12/26,"1,500.00",,9000',
+    "06/12/26,UPI-RAMESH K-ramesh@ok-HDFC0001-9987-Tempo,9987,06/12/26,700.00,,8300",
+    "07/12/26,NEFT CR-SOMEONE NEW,N1,07/12/26,,250.00,8550",
+  ].join("\n");
+  const choose = () => page.getByLabel("Choose the statement (Excel or CSV)").setInputFiles({ name: "december.csv", mimeType: "text/csv", buffer: Buffer.from(statement) });
+  await choose();
+  await shot("import");
+  await page.getByRole("button", { name: "Add 3 rows" }).click();
+  await expect(page.getByText("3 rows added.")).toBeVisible();
+  await expect(cell("Paid out", 1)).toHaveValue("1500");
+  // the ledger chosen for one is suggested for the other, and waits for a yes
+  await cell("Ledger in Tally", 1).fill("Tempo Charges");
+  await cell("Ledger in Tally", 1).press("Enter");
+  await expect(cell("Ledger in Tally", 2)).toHaveValue("Tempo Charges");
+  await expect(page.getByRole("row").filter({ has: cell("Ledger in Tally", 1) })).toContainText("Ready: Payment");
+  await page.getByRole("button", { name: "Accept 1 suggested" }).click();
+  await expect(page.getByText("2 ready")).toBeVisible();
+  await expect(page.getByText("1 to finish")).toBeVisible();
+  await saved();
+  await shot("bank");
+  // the same statement again adds nothing, and what was typed is still there after a reload
+  await page.reload();
+  await expect(cell("Ledger in Tally", 2)).toHaveValue("Tempo Charges");
+  await page.getByRole("button", { name: "Add a statement" }).click();
+  await choose();
+  await page.getByRole("button", { name: "Add 3 rows" }).click();
+  await expect(page.getByText("0 rows added. 3 already here, left out.")).toBeVisible();
+
+  // a purchase bill with two items, typed with Enter alone
+  await menu.getByRole("link", { name: "Purchase bills" }).click();
+  await expect(page.getByRole("heading", { name: "Purchase bills" })).toBeVisible();
+  await cell("Date", 1).click();
+  for (const typed of ["5/12/26", "Classmate Traders", "CT/101", "Pen", "10", "10", "18", "", "171", "", "", "", "Notebook", "2", "25", "5"]) {
+    if (typed) await page.keyboard.type(typed);
+    await page.keyboard.press("Enter");
+  }
+  await expect(cell("Date", 1)).toHaveValue("05-12-2026");
+  await expect(cell("Item", 2)).toHaveValue("Notebook");
+  await expect(page.getByRole("link", { name: "Setup has no ledger for purchases at 18%" })).toBeVisible();
+  await saved();
+  await page.getByRole("link", { name: "Setup", exact: true }).click();
+  for (const rate of [5, 18])
+    for (const [label, ledger] of [["Purchases", `Purchase ${rate}%`], ["CGST", `Input CGST ${rate / 2}%`], ["SGST", `Input SGST ${rate / 2}%`]])
+      await page.getByLabel(`${label} at ${rate}%`, { exact: true }).fill(ledger);
+  await page.getByLabel("Round off").fill("Round Off");
+  await page.getByRole("button", { name: "Save setup" }).click();
+  await page.getByRole("link", { name: "Open the sheet" }).click();
+  await expect(page.getByText("Ready: ₹171")).toBeVisible();
+  await shot("purchases");
+
+  // a kind of entry of their own
+  await menu.getByRole("link", { name: "Add a sheet" }).click();
+  await page.getByLabel("Name").fill("Salaries");
+  await page.getByRole("radio", { name: "Your own columns" }).check();
+  await shot("new-sheet");
+  await page.getByRole("button", { name: "Add the sheet" }).click();
+  await expect(menu.getByRole("link", { name: "Salaries" })).toBeVisible();
+  await page.getByLabel("Ledger of line 1").fill("Salaries");
+  await page.getByLabel("Column name of line 2").fill("Paid");
+  await page.getByRole("button", { name: "Save setup" }).click();
+  await page.getByRole("link", { name: "Open the sheet" }).click();
+  // cells copied from Excel
+  await cell("Date", 1).focus();
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "01-12-2026\t\t9000\tAsha\n02-12-2026\t\t\"8,500.00\"\tRavi");
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(cell("Paid", 2)).toHaveValue("8500");
+  await expect(page.getByText("2 ready (₹17,500)")).toBeVisible();
+  await page.getByRole("button", { name: "Delete row 2" }).click();
+  await expect(cell("Paid", 2)).toHaveValue("");
+  await page.getByRole("button", { name: "Undo delete" }).click();
+  // straight on to the file, before the last change has had time to save by itself; and Back shows what was typed
+  await menu.getByRole("link", { name: "Website bills" }).click();
+  await expect(page.getByRole("heading", { name: "Website bills" })).toBeVisible();
+  await page.goBack();
+  await expect(cell("Paid", 2)).toHaveValue("8500");
+  await saved();
+  // closing the tab halfway through a cell keeps the cell, and the browser asks first
+  await cell("Note", 2).fill("Ravi K");
+  expect(await page.evaluate(() => dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(false);
+  await saved();
+  await page.reload();
+  await expect(cell("Note", 2)).toHaveValue("Ravi K");
+  await menu.getByRole("link", { name: "Make a file" }).click();
+  await expect(page.getByRole("row", { name: "Salaries" })).toContainText("₹17,500");
+  await page.getByLabel("Put Purchase bills in the file").uncheck();
+  await shot("home");
+  await page.getByRole("button", { name: "Make the file" }).click();
+  await expect(page.getByText("File made with 4 entries.")).toBeVisible();
+  const file = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Download", exact: true }) }).first();
+  await expect(file).toContainText("₹19,700");
+  const xml = await (await page.request.get(`${TALLY}${await file.getByRole("link", { name: "Download", exact: true }).getAttribute("href")}`)).text();
+  expect(xml.match(/<VOUCHER /g)).toHaveLength(4);
+  expect(xml).not.toContain("Classmate");
+  await expect(page.getByRole("row", { name: "Purchase bills" })).toContainText("₹171");
+
+  // Tally refused it: taken back, everything is ready again
+  await file.getByRole("button", { name: "Take back" }).click();
+  await page.getByRole("button", { name: "Yes, take back" }).click();
+  await expect(page.getByRole("row", { name: "Salaries" })).toContainText("₹17,500");
 });

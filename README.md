@@ -45,6 +45,8 @@ All seeded brands, products, people, addresses, orders and analytics are fiction
 **Accountant** (`tally.<domain>`, locally `http://tally.localhost:3000`)
 
 - Makes the files that put the website's bills into TallyPrime, fills in item and ledger names, and sees what has to be typed by hand. Nothing else of the shop opens there.
+- Made for a laptop. Everything else typed into Tally has a sheet of its own (`src/lib/tally/sheets.ts` says what a row means; `src/components/tally-grid.tsx` is the spreadsheet): bank statements (Excel or CSV, with ledgers suggested from before), purchase bills, counter sales, returns, and any kind the owner adds under Add a sheet. Each entry goes in one file; a file Tally refused can be taken back.
+- Names in Tally brings over Tally's own ledgers and stock items, so a name it would refuse is caught first.
 - An owner lets anyone in by mobile number under Staff & roles → Tally access, whatever their role (`src/lib/tally/access.ts`). Owners always can.
 
 **Delivery partners**

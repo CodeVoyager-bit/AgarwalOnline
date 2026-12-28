@@ -1,115 +1,73 @@
 import Link from "next/link";
 import { BookOpenText, Download } from "lucide-react";
-import { istDate } from "@/lib/commerce/delivery";
 import { formatIst, formatPrice } from "@/lib/display";
-import { hasPermission } from "@/lib/auth/permissions";
-import { getEnv } from "@/lib/env";
-import { makeTallyFileAction } from "@/lib/tally/actions";
+import { addTallyNamesAction, makeTallyFileAction, undoTallyFileAction } from "@/lib/tally/actions";
 import { requireTallyPage } from "@/lib/tally/host";
-import { tallyOverview } from "@/lib/tally/service";
+import { tallyHome } from "@/lib/tally/service";
+import { showDay } from "@/lib/tally/sheets";
 import { ActionForm } from "@/components/action-form";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
-import { FilterBar } from "@/components/filter-bar";
 import { PageHeading } from "@/components/page-heading";
-export const metadata = { title: "Bills" };
+export const metadata = { title: "Make a file" };
 
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
-const rupees = (paise: number) => paise / 100;
-const day = (at: Date | string) => formatIst(at, { dateStyle: "medium" });
+const number = (n: number) => n.toLocaleString("en-IN");
 
-export default async function TallyBillsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  const user = await requireTallyPage();
-  const thisMonth = istDate(new Date()).slice(0, 7);
-  const asked = (await searchParams).month ?? "";
-  const month = /^20\d{2}-(0[1-9]|1[0-2])$/.test(asked) ? asked : thisMonth;
-  const { settings, unnamed, unrated, ready, held, waiting, files, byHand, providerBills } = await tallyOverview(month);
-  const monthName = new Date(`${month}-15T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+export default async function TallyHomePage() {
+  await requireTallyPage();
+  const { settings, parts, unknown, files } = await tallyHome();
+  const ready = parts.reduce((sum, part) => sum + part.ready, 0);
+  const names = [...unknown.ledgers, ...unknown.items];
   return (
     <section className="page-container">
-      <PageHeading
-        title="Bills"
-        lead="Put the website’s bills into one file and import it into TallyPrime, instead of typing each one."
-        aside={
-          // it stays once there's nothing left to send: it's what says the file was made
-          settings ? (
-            <ActionForm
-              action={makeTallyFileAction}
-              submit={ready.length ? `Make a file with ${count(ready.length, "bill")}` : "Make a file"}
-              disabled={!ready.length}
-              className="form-stack inline-grant"
-            >
-              {null}
-            </ActionForm>
-          ) : null
-        }
-      />
-      {!settings ? (
+      <PageHeading title="Make a file" lead="Everything that is ready goes into one file to import into TallyPrime, instead of being typed there." />
+      {!settings && (
         <p className="notice">
-          Before the first file, <Link href="/ledgers">fill in the ledger names</Link> and the day to start
-          from.
-        </p>
-      ) : (
-        <p className="results-line" role="status">
-          <span>
-            <strong>{count(ready.length, "bill")}</strong> ready for the next file
-            {held > 0 && (
-              <>
-                {" "}
-                · <strong>{held}</strong> waiting
-              </>
-            )}{" "}
-            · bills since {day(settings.startDate)}
-          </span>
+          To send the website’s bills too, <Link href="/ledgers">fill in the ledger names</Link> and the day to start from.
         </p>
       )}
-      {(unnamed > 0 || unrated > 0) && (
-        <p className="notice">
-          {[unnamed > 0 && `${count(unnamed, "pack has", "packs have")} no name in Tally`, unrated > 0 && `${count(unrated, "product has", "products have")} no GST rate`]
-            .filter(Boolean)
-            .join(", and ")}
-          .{" "}
-          {unnamed > 0 && (
-            <>
-              <Link href="/names">Fill in the names</Link>.{" "}
-            </>
-          )}
-          {unrated > 0 && (
-            <>
-              A bill given without a GST rate has to be typed into Tally by hand:{" "}
-              <Link href="/names?show=unrated">see which products</Link>.{" "}
-              {hasPermission(user.roles, "settings:write") ? (
-                <>
-                  Rates are set in <a href={`${getEnv().APP_ORIGIN}/admin/inventory?sheet=1#stock-sheet`}>Agarwal Online’s stock sheet</a>.
-                </>
-              ) : (
-                "Only the owner can set a rate."
-              )}
-            </>
-          )}
-        </p>
-      )}
-      {waiting.length > 0 && (
-        <section className="tally-part" aria-labelledby="waiting-title">
-          <h2 id="waiting-title">What bills are waiting for</h2>
-          <DataTable
-            caption="Names to fill in before the waiting bills can go in a file"
-            exportName="Tally names missing"
-            rows={waiting}
-            rowKey={(item) => item.key}
-            columns={[
-              {
-                header: "Missing",
-                text: (item) => item.name,
-                cell: (item) => (
-                  <Link href={item.packId ? "/names?show=waiting" : "/ledgers"}>{item.name}</Link>
-                ),
-              },
-              { header: "What to fill in", cell: (item) => (item.packId ? "The pack’s name in Tally" : "The ledger’s name in Tally") },
-              { header: "Bills waiting", numeric: true, cell: (item) => item.bills },
-            ]}
-          />
-        </section>
+      <ActionForm action={makeTallyFileAction} submit="Make the file" disabled={!ready} className="form-stack tally-make">
+        <table className="tally-parts">
+          <caption className="sr-only">What can go in the file</caption>
+          <thead>
+            <tr>
+              <th scope="col">In the file</th>
+              <th scope="col">Ready</th>
+              <th scope="col">Total</th>
+              <th scope="col">To finish</th>
+            </tr>
+          </thead>
+          <tbody>
+            {parts.map((part) => (
+              <tr key={part.id}>
+                <th scope="row">
+                  {/* a part with nothing ready has nothing to choose */}
+                  <input type="checkbox" name="parts" value={part.id} aria-label={`Put ${part.name} in the file`} defaultChecked={part.ready > 0} disabled={!part.ready} />
+                  <Link href={part.href}>{part.name}</Link>
+                </th>
+                <td className="tnum">{part.ready ? number(part.ready) : <span className="muted">None</span>}</td>
+                <td className="tnum">{part.ready ? formatPrice(part.totalPaise) : ""}</td>
+                <td className="tnum">{part.unfinished ? <Link href={part.href}>{number(part.unfinished)}</Link> : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ActionForm>
+      {names.length > 0 && (
+        <div className="notice tally-unknown">
+          <p>
+            <strong>Tally may refuse these names.</strong> They aren’t in <Link href="/lists">the names brought over from Tally</Link>. Correct them, or if you have since made them in Tally, add them to the list.
+          </p>
+          <p>{names.join(" · ")}</p>
+          <ActionForm action={addTallyNamesAction} submit={names.length === 1 ? "It is in Tally" : "They are all in Tally"} buttonClassName="secondary-button compact-button">
+            {unknown.ledgers.map((name) => (
+              <input key={name} type="hidden" name="ledgers" value={name} />
+            ))}
+            {unknown.items.map((name) => (
+              <input key={name} type="hidden" name="items" value={name} />
+            ))}
+          </ActionForm>
+        </div>
       )}
       <section className="tally-part" aria-labelledby="files-title">
         <h2 id="files-title">Files made</h2>
@@ -120,22 +78,27 @@ export default async function TallyBillsPage({ searchParams }: { searchParams: P
           rowKey={(file) => file.fileAt.toISOString()}
           columns={[
             { header: "Made", cell: (file) => formatIst(file.fileAt) },
-            {
-              header: "Bills from",
-              cell: (file) => {
-                const [first, last] = [day(file.first), day(file.last)];
-                return first === last ? first : `${first} to ${last}`;
-              },
-            },
-            { header: "Bills", numeric: true, cell: (file) => file.bills },
-            { header: "Total", numeric: true, text: (file) => rupees(file.totalPaise), cell: (file) => formatPrice(file.totalPaise) },
+            { header: "Dates in it", cell: (file) => (file.first === file.last ? showDay(file.first) : `${showDay(file.first)} to ${showDay(file.last)}`) },
+            { header: "Entries", numeric: true, text: (file) => file.count, cell: (file) => number(file.count) },
+            { header: "Total", numeric: true, text: (file) => file.totalPaise / 100, cell: (file) => formatPrice(file.totalPaise) },
             {
               header: "Action",
               cell: (file) => (
-                // no `download` attribute: if the file can't be made, its page says why
-                <a className="secondary-button compact-button" href={`/api/staff/export/tally?file=${file.fileAt.toISOString()}`}>
-                  <Download size={16} aria-hidden="true" /> Download
-                </a>
+                <div className="tally-file-actions">
+                  {/* no `download` attribute: if the file can't be made, its page says why */}
+                  <a className="secondary-button compact-button" href={`/api/staff/export/tally?file=${file.fileAt.toISOString()}`}>
+                    <Download size={16} aria-hidden="true" /> Download
+                  </a>
+                  <ActionForm
+                    action={undoTallyFileAction}
+                    submit="Take back"
+                    buttonClassName="text-button"
+                    className="tally-undo"
+                    confirmMessage="Its entries become ready again, to correct and put in a new file. Only do this if Tally refused the file, or after deleting its entries in Tally; otherwise they would be there twice."
+                  >
+                    <input type="hidden" name="fileAt" value={file.fileAt.toISOString()} />
+                  </ActionForm>
+                </div>
               ),
             },
           ]}
@@ -143,7 +106,7 @@ export default async function TallyBillsPage({ searchParams }: { searchParams: P
             <EmptyState
               icon={BookOpenText}
               title="No files yet"
-              body="Once a bill is ready, make a file here and download it. Each bill goes in one file only."
+              body="Once something is ready, make a file here and download it. Each entry goes in one file only."
               heading="h3"
             />
           }
@@ -154,39 +117,12 @@ export default async function TallyBillsPage({ searchParams }: { searchParams: P
             <li>Back up your company in Tally first.</li>
             <li>Open the company, press Alt+O (Import) and choose Transactions.</li>
             <li>Choose XML as the format, pick the downloaded file and import it.</li>
-            <li>Open the Day Book and check the number of bills and the total against the list above.</li>
+            <li>Open the Day Book and check the number of entries and the total against the list above.</li>
           </ol>
-          <p className="muted">Import each file once. Importing it again can enter the same bills twice, depending on your Tally settings.</p>
-        </details>
-      </section>
-      <section className="tally-part" aria-labelledby="hand-title">
-        <h2 id="hand-title">Type these by hand</h2>
-        <p className="muted">Refunds, and the few bills a file can’t carry, for the month you choose.</p>
-        <FilterBar label="Choose the month" submitLabel="Show month" clearHref={month === thisMonth ? undefined : "/"}>
-          <label className="filter-keep">
-            Month
-            <input type="month" name="month" defaultValue={month} max={thisMonth} />
-          </label>
-        </FilterBar>
-        <DataTable
-          caption={`To type into Tally by hand for ${monthName}`}
-          exportName="Tally by hand"
-          rows={byHand}
-          rowKey={(row) => row.key}
-          columns={[
-            { header: "Bill", text: (row) => row.bill, cell: (row) => <Link href={`/bills/${row.orderId}`}>{row.bill}</Link> },
-            { header: "Date", cell: (row) => day(row.at) },
-            { header: "Why", cell: (row) => row.what },
-            { header: "Amount", numeric: true, text: (row) => rupees(row.paise), cell: (row) => formatPrice(row.paise) },
-          ]}
-          empty={<p className="muted">Nothing to type by hand for {monthName}.</p>}
-        />
-        {providerBills && (
-          <p className="notice">
-            Providers gave bills in their own name in {monthName}. Those sales are theirs, so they aren’t in any
-            file here. <a href={`/api/staff/export/provider-bills?month=${month}`}>Download them for the CA’s returns</a>.
+          <p className="muted">
+            Import each file once. Importing it again can enter everything twice, depending on your Tally settings. If Tally refuses a file, correct what it names, choose Take back, and make a new one.
           </p>
-        )}
+        </details>
       </section>
     </section>
   );

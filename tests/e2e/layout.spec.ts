@@ -19,6 +19,8 @@ import { istDatePlus, quoteTotals } from "../../src/lib/schools/quote-math";
 import { DEFAULT_TAX_PROFILE } from "../../src/lib/tax/gst";
 import { Family, SchoolKit } from "../../src/lib/family/models";
 import { OrderFeedback } from "../../src/lib/feedback/models";
+import { TallyRow } from "../../src/lib/tally/models";
+import { showDay } from "../../src/lib/tally/sheets";
 import { tallyOrigin } from "../../src/lib/tally/site";
 
 const uri = "mongodb://127.0.0.1:27028/ags_test_e2e?replicaSet=ags-local";
@@ -47,6 +49,12 @@ const VIEWS: Record<string, string> = {
   // the Tally address's own sign-in, and all its items instead of the unnamed ones
   "/tally/guest": `${TALLY}/login`,
   "/tally/names/all": `${TALLY}/names?show=all`,
+  // each kind of sheet has its own columns and setup; one's entries already in files
+  "/tally/sheets/purchases": `${TALLY}/sheets/purchases`,
+  "/tally/sheets/purchases/setup": `${TALLY}/sheets/purchases/setup`,
+  "/tally/sheets/counter": `${TALLY}/sheets/counter`,
+  "/tally/sheets/counter/setup": `${TALLY}/sheets/counter/setup`,
+  "/tally/sheets/bank/sent": `${TALLY}/sheets/bank?show=sent`,
 };
 // ONLY=/catalog,/catalog/shelf checks just those: a quick look while working on a page
 const only = process.env.ONLY?.split(",");
@@ -262,6 +270,23 @@ test.beforeAll(async () => {
     tallyBill(3, inTally._id, undefined),
     tallyBill(4, inTally._id, 18, { fileAt: new Date(), number: "20261227-90004", totalPaise: 236000 }),
   ]);
+  // the portal's own sheets: rows that are ready, suggested, unfinished and wrong, and some in a file
+  const day = showDay(istDate(new Date()));
+  const line = (sheet: string, at: number, cells: object, more?: object) => ({ sheet, at, cells, by: owner._id, ...more });
+  await TallyRow.create([
+    line("bank", 1, { date: day, details: "UPI-BLUE DART EXPRESS LIMITED-bluedart@okhdfcbank-HDFC0000612-634512345678-Courier charges", ref: "0000634512345678", out: "1450", ledger: "Courier and Transport Charges" }),
+    line("bank", 2, { date: day, details: "NEFT CR-RAZORPAY SOFTWARE", in: "12500.75", ledger: "Website Sales Clearing", guess: "1" }),
+    line("bank", 3, { date: day, details: "ATM-CASH-MURUD", out: "twenty" }),
+    line("bank", 4, { date: day, details: "UPI-RAMESH", out: "500", ledger: "Rent" }, {
+      tally: { fileAt: new Date(), voucher: { type: "Payment", date: istDate(new Date()), party: "Rent", narration: "UPI-RAMESH KUMAR-ramesh@okhdfcbank-December rent for the shop at Murud", postings: [], items: [], totalPaise: 50000 } },
+    }),
+    line("purchases", 1, { date: day, party: "Classmate Stationery Distributors, Panvel", number: "CSD/2026-27/01234", item: "Notebook 192 Pages Single Line", qty: "120", price: "41.25", gst: "18", total: "8260" }),
+    line("purchases", 2, { item: "Cello Butterflow Ball Pen Blue", qty: "50", price: "8.40", gst: "18" }),
+    line("counter", 1, { date: day, acash: "4210", aupi: "6890.50" }),
+  ]);
+  await SystemSetting.create({ key: "tallyLists", value: { ledgers: [{ name: "HDFC Bank Current Account", group: "Bank Accounts" }, { name: "Cash", group: "Cash-in-Hand" }], items: [] } });
+  samples["/tally/sheets/[id]"] = "/tally/sheets/bank";
+  samples["/tally/sheets/[id]/setup"] = "/tally/sheets/bank/setup";
   samples["/tally/bills/[id]"] = `/tally/bills/${(await Order.findOne({ idempotencyKey: "layout-tally-3" }))!._id}`;
   samples["/super-admin/schools/[id]"] = `/super-admin/schools/${school._id}`;
   // an audit entry with a long product name, a price change and an order number, on its own page

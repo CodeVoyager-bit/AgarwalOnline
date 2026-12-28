@@ -3,7 +3,7 @@
  * quote and line breaks inside), Windows or Unix line endings, and the byte-order mark Excel adds.
  * Pure, so it is tested on its own.
  */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, separator = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -18,7 +18,7 @@ export function parseCsv(text: string): string[][] {
       } else if (char === '"') quoted = false;
       else field += char;
     } else if (char === '"' && field === "") quoted = true;
-    else if (char === ",") {
+    else if (char === separator) {
       row.push(field);
       field = "";
     } else if (char === "\n" || char === "\r") {

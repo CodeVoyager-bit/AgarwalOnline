@@ -15,7 +15,7 @@ export default async function TallyBillPage({ params }: { params: Promise<{ id: 
   return (
     <section className="page-container tally-narrow">
       <nav className="breadcrumb" aria-label="Breadcrumb">
-        <Link href="/">Bills</Link>
+        <Link href="/bills">Website bills</Link>
         <span aria-hidden="true">/</span>
         <span>{bill.number}</span>
       </nav>

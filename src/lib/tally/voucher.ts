@@ -5,6 +5,7 @@ import { inclusiveTax, type LineFacts } from "../documents/invoice";
 import { factsOf } from "../documents/line-facts";
 import type { GstRate } from "../tax/gst";
 import type { TallySettings } from "./settings";
+import type { EntryVoucher } from "./sheets";
 
 /*
  * Agarwal's bills as Sales vouchers for TallyPrime (Alt+O → Transactions). No database here: service.ts
@@ -133,31 +134,34 @@ const text = (value: string) =>
     .join("");
 const amount = (paise: number) => (paise / 100).toFixed(2);
 
-/** One Sales voucher in Tally's item-invoice form: the money is a debit (negative there), everything sold a credit. */
-function voucherXml(voucher: Voucher, state: string) {
-  const date = voucher.date.replaceAll("-", "");
-  const buyer = text(voucher.buyer);
-  // ponytail: quantities carry no unit, so Tally uses the item's own; add a unit per pack if the trial import refuses them
-  const item = ({ name, quantity, paise, ledger }: Voucher["items"][number]) => `
+/** In Tally's files a debit is "deemed positive" and its amount is negative; a credit the other way round. */
+const side = (debit: number) => `<ISDEEMEDPOSITIVE>${debit > 0 ? "Yes" : "No"}</ISDEEMEDPOSITIVE>`;
+const ledgerLine = (tag: string, name: string, debit: number, party = false) => `
+     <${tag}>
+      <LEDGERNAME>${text(name)}</LEDGERNAME>
+      ${side(debit)}${party ? "\n      <ISPARTYLEDGER>Yes</ISPARTYLEDGER>" : ""}
+      <AMOUNT>${amount(-debit)}</AMOUNT>
+     </${tag}>`;
+// ponytail: quantities carry no unit, so Tally uses the item's own; add a unit per pack if the trial import refuses them
+const itemLine = ({ name, quantity, ledger }: Voucher["items"][number], debit: number) => `
      <ALLINVENTORYENTRIES.LIST>
       <STOCKITEMNAME>${text(name)}</STOCKITEMNAME>
-      <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
-      <RATE>${amount(paise / quantity)}</RATE>
-      <AMOUNT>${amount(paise)}</AMOUNT>
+      ${side(debit)}
+      <RATE>${amount(Math.abs(debit) / quantity)}</RATE>
+      <AMOUNT>${amount(-debit)}</AMOUNT>
       <ACTUALQTY>${quantity}</ACTUALQTY>
       <BILLEDQTY>${quantity}</BILLEDQTY>
       <ACCOUNTINGALLOCATIONS.LIST>
        <LEDGERNAME>${text(ledger)}</LEDGERNAME>
-       <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
-       <AMOUNT>${amount(paise)}</AMOUNT>
+       ${side(debit)}
+       <AMOUNT>${amount(-debit)}</AMOUNT>
       </ACCOUNTINGALLOCATIONS.LIST>
      </ALLINVENTORYENTRIES.LIST>`;
-  const credit = ({ name, paise }: Voucher["ledgers"][number]) => `
-     <LEDGERENTRIES.LIST>
-      <LEDGERNAME>${text(name)}</LEDGERNAME>
-      <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
-      <AMOUNT>${amount(paise)}</AMOUNT>
-     </LEDGERENTRIES.LIST>`;
+
+/** One Sales voucher in Tally's item-invoice form: the money is a debit, everything sold a credit. */
+function voucherXml(voucher: Voucher, state: string) {
+  const date = voucher.date.replaceAll("-", "");
+  const buyer = text(voucher.buyer);
   return `
     <TALLYMESSAGE xmlns:UDF="TallyUDF">
     <VOUCHER REMOTEID="agarwal-online-${text(voucher.orderId)}" VCHTYPE="Sales" ACTION="Create" OBJVIEW="Invoice Voucher View">
@@ -177,19 +181,41 @@ function voucherXml(voucher: Voucher, state: string) {
      <PLACEOFSUPPLY>${text(state)}</PLACEOFSUPPLY>
      <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>
      <ISINVOICE>Yes</ISINVOICE>
-     <NARRATION>Website order ${text(voucher.orderNumber)}</NARRATION>
-     <LEDGERENTRIES.LIST>
-      <LEDGERNAME>${text(voucher.party)}</LEDGERNAME>
-      <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
-      <ISPARTYLEDGER>Yes</ISPARTYLEDGER>
-      <AMOUNT>${amount(-voucher.totalPaise)}</AMOUNT>
-     </LEDGERENTRIES.LIST>${voucher.ledgers.map(credit).join("")}${voucher.items.map(item).join("")}
+     <NARRATION>Website order ${text(voucher.orderNumber)}</NARRATION>${ledgerLine("LEDGERENTRIES.LIST", voucher.party, voucher.totalPaise, true)}${voucher.ledgers
+       .map(({ name, paise }) => ledgerLine("LEDGERENTRIES.LIST", name, -paise))
+       .join("")}${voucher.items.map((item) => itemLine(item, -item.paise)).join("")}
+    </VOUCHER>
+    </TALLYMESSAGE>`;
+}
+
+/** An entry from one of the portal's own sheets, with the id its rows were saved under. */
+export type SheetVoucher = EntryVoucher & { id: string };
+/** Written as an invoice when it has stock items, and as a plain debit-and-credit entry when it doesn't. */
+function entryXml(entry: SheetVoucher) {
+  const date = entry.date.replaceAll("-", "");
+  const type = text(entry.type);
+  const view = `${entry.items.length ? "Invoice" : "Accounting"} Voucher View`;
+  const tag = entry.items.length ? "LEDGERENTRIES.LIST" : "ALLLEDGERENTRIES.LIST";
+  return `
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+    <VOUCHER REMOTEID="agarwal-online-entry-${text(entry.id)}" VCHTYPE="${type}" ACTION="Create" OBJVIEW="${view}">
+     <DATE>${date}</DATE>
+     <EFFECTIVEDATE>${date}</EFFECTIVEDATE>
+     <VOUCHERTYPENAME>${type}</VOUCHERTYPENAME>${entry.number ? `\n     <VOUCHERNUMBER>${text(entry.number)}</VOUCHERNUMBER>` : ""}${
+       entry.reference ? `\n     <REFERENCE>${text(entry.reference)}</REFERENCE>\n     <REFERENCEDATE>${date}</REFERENCEDATE>` : ""
+     }
+     <PARTYLEDGERNAME>${text(entry.party)}</PARTYLEDGERNAME>
+     <PERSISTEDVIEW>${view}</PERSISTEDVIEW>
+     <ISINVOICE>${entry.items.length ? "Yes" : "No"}</ISINVOICE>
+     <NARRATION>${text(entry.narration)}</NARRATION>${entry.postings
+       .map(({ ledger, paise }) => ledgerLine(tag, ledger, paise, ledger === entry.party))
+       .join("")}${entry.items.map((item) => itemLine(item, item.paise)).join("")}
     </VOUCHER>
     </TALLYMESSAGE>`;
 }
 
 /** The file Tally imports. Deliveries are local, so the shop's state is every bill's place of supply. */
-export const tallyXml = (vouchers: Voucher[], state: string) => `<ENVELOPE>
+export const tallyXml = (vouchers: Voucher[], state: string, entries: SheetVoucher[] = []) => `<ENVELOPE>
  <HEADER>
   <TALLYREQUEST>Import Data</TALLYREQUEST>
  </HEADER>
@@ -198,7 +224,7 @@ export const tallyXml = (vouchers: Voucher[], state: string) => `<ENVELOPE>
    <REQUESTDESC>
     <REPORTNAME>Vouchers</REPORTNAME>
    </REQUESTDESC>
-   <REQUESTDATA>${vouchers.map((voucher) => voucherXml(voucher, state)).join("")}
+   <REQUESTDATA>${vouchers.map((voucher) => voucherXml(voucher, state)).join("")}${entries.map(entryXml).join("")}
    </REQUESTDATA>
   </IMPORTDATA>
  </BODY>

@@ -116,7 +116,7 @@ describe.skipIf(!uri)("Who may open Tally", () => {
     await giveTallyAccess(owner, { phone: "9000000703" });
     await saveTallySettings(customer, { startDate: "2026-12-10", cash: "Cash" });
     await setTallyName(customer, { variantId: pack, tallyName: "Toy Car" });
-    await expect(makeTallyFile(customer)).rejects.toThrow("No bills are ready");
+    await expect(makeTallyFile(customer)).rejects.toThrow("Nothing is ready");
     // a GST rate prints on customers' bills: still the owner's
     await expect(setProductTax(customer, { productId: product, gstRatePercent: 5 })).rejects.toThrow("FORBIDDEN");
   });

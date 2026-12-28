@@ -178,7 +178,7 @@ del { color: var(--muted); font-weight: 400; }
 strong, b { font-weight: 600; }
 small { font-size: 0.8125rem; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-::selection { background: var(--offer-soft); color: var(--ink); }
+::selection { background: var(--selection, var(--offer-soft)); color: var(--ink); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :where(input, select, textarea):focus-visible { outline: none; }
 /* navy is invisible on the ink chrome, so those surfaces focus in amber */

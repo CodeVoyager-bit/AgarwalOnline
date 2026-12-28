@@ -6,7 +6,7 @@ import { Order, SystemSetting } from "../src/lib/commerce/models";
 import { setBillTo } from "../src/lib/commerce/bill";
 import { CODCollection } from "../src/lib/operations/models";
 import { Refund } from "../src/lib/payments/models";
-import { makeTallyFile, tallyFile, tallyOverview } from "../src/lib/tally/service";
+import { makeTallyFile, tallyFile, tallyHome, tallyOverview } from "../src/lib/tally/service";
 import { saveTallySettings, tallySettings } from "../src/lib/tally/settings";
 
 const uri = process.env.TEST_MONGODB_URI;
@@ -91,7 +91,7 @@ describe.skipIf(!uri)("Bills into Tally", () => {
 
     const first = await makeTallyFile(owner);
     expect(first.bills).toBe(1);
-    await expect(makeTallyFile(owner)).rejects.toThrow("No bills are ready");
+    await expect(makeTallyFile(owner)).rejects.toThrow("Nothing is ready");
     await ProductVariant.updateOne({ _id: unnamed }, { $set: { tallyName: "Toy Car Red" } });
     const second = await makeTallyFile(owner);
     expect(second.bills).toBe(1);
@@ -101,8 +101,7 @@ describe.skipIf(!uri)("Bills into Tally", () => {
     expect(again).toEqual(one);
     expect(two!.xml).toContain(`REMOTEID="agarwal-online-${held}"`);
     expect(one!.xml).not.toContain(held);
-    const after = await tallyOverview("2026-12");
-    expect(after.files.map((file) => [file.fileAt.getTime(), file.bills, file.totalPaise])).toEqual([
+    expect((await tallyHome()).files.map((file) => [file.fileAt.getTime(), file.count, file.totalPaise])).toEqual([
       [second.fileAt.getTime(), 1, 10500],
       [first.fileAt.getTime(), 1, 10500],
     ]);
@@ -114,7 +113,7 @@ describe.skipIf(!uri)("Bills into Tally", () => {
     for (let n = 0; n < 20; n += 1) await bill(named, "2026-12-11");
     const made = await Promise.allSettled([makeTallyFile(owner), makeTallyFile(owner)]);
     expect(made.reduce((sum, result) => sum + (result.status === "fulfilled" ? result.value.bills : 0), 0)).toBe(20);
-    expect((await tallyOverview("2026-12")).files.reduce((sum, file) => sum + file.bills, 0)).toBe(20);
+    expect((await tallyHome()).files.reduce((sum, file) => sum + file.count, 0)).toBe(20);
   });
 
   it("sends UPI at the door to the bank ledger", async () => {

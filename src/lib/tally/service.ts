@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { billNumber } from "../commerce/bill";
 import { AGARWAL, orderBillList, sellerOf } from "../commerce/bill-split";
 import { istDate } from "../commerce/delivery";
@@ -12,6 +13,8 @@ import { Refund } from "../payments/models";
 import { SHOP_STATE, stateName } from "../tax/gst";
 import { taxProfile } from "../tax/profile";
 import { tallyUser } from "./access";
+import { entriesIn, openEntries, readyEntries, stampEntries } from "./book";
+import { TallyRow } from "./models";
 import { tallySettings, type TallySettings } from "./settings";
 import { tallyXml, toVoucher, type Outcome, type TallyOrder, type Voucher } from "./voucher";
 
@@ -48,43 +51,66 @@ const readyOf = (results: { outcome: Outcome }[]) => results.flatMap(({ outcome 
 const ownTotal = (order: StoredOrder) => orderBillList(order).find((bill) => bill.key === AGARWAL)?.totalPaise ?? 0;
 const byBillDate = { "bill.issuedAt": 1, _id: 1 } as const;
 
+/** The website's bills, as one of the things a file can hold; the others are the sheets, by their ids. */
+export const WEBSITE = "website";
+
 /**
- * Puts every bill that is ready in a new file. Each is stamped with the file's time, so it goes in one file
- * only, and one that is still waiting goes in the next file instead of being skipped.
+ * Puts everything that is ready, or only the parts chosen, in a new file. Each bill and entry is stamped with the
+ * file's time, so it goes in one file only, and one that is still waiting goes in the next file instead of being skipped.
  */
-export async function makeTallyFile(actorId: string) {
+export async function makeTallyFile(actorId: string, parts?: string[]) {
   await tallyUser(actorId);
   const settings = await tallySettings();
-  if (!settings) throw Error("Fill in the Tally ledger names first.");
-  const orders = await Order.find(unsent(settings)).sort(byBillDate).select(FIELDS).lean<StoredOrder[]>();
-  const vouchers = readyOf(await outcomes(orders, settings));
-  if (!vouchers.length) throw Error("No bills are ready for a file.");
+  const website = settings && (!parts || parts.includes(WEBSITE));
+  if (!settings && !parts) throw Error("Fill in the Tally ledger names first.");
+  const vouchers = website ? readyOf(await outcomes(await Order.find(unsent(settings)).sort(byBillDate).select(FIELDS).lean<StoredOrder[]>(), settings)) : [];
   const fileAt = new Date();
+  const entries = await stampEntries(parts ?? (await openEntries()).sheets.map(({ sheet }) => sheet.id), fileAt);
   // the filter again: a bill someone else's tap put in a file a moment ago stays in that one
-  const { modifiedCount } = await Order.bulkWrite(
-    vouchers.map((voucher) => ({
-      updateOne: {
-        filter: { _id: voucher.orderId, "tally.fileAt": { $exists: false } },
-        update: { $set: { tally: { fileAt, number: voucher.number, totalPaise: voucher.totalPaise } } },
-        timestamps: false,
-      },
-    })),
-  );
-  if (!modifiedCount) throw Error("Those bills have just gone in another file.");
-  await AuditLog.create({ actorId, action: "tally.file", target: fileAt.toISOString(), details: { bills: modifiedCount } });
-  return { fileAt, bills: modifiedCount };
+  const { modifiedCount: bills } = vouchers.length
+    ? await Order.bulkWrite(
+        vouchers.map((voucher) => ({
+          updateOne: {
+            filter: { _id: voucher.orderId, "tally.fileAt": { $exists: false } },
+            update: { $set: { tally: { fileAt, number: voucher.number, totalPaise: voucher.totalPaise } } },
+            timestamps: false,
+          },
+        })),
+      )
+    : { modifiedCount: 0 };
+  if (!bills && !entries) throw Error(vouchers.length ? "Those bills have just gone in another file." : "Nothing is ready for a file.");
+  await AuditLog.create({ actorId, action: "tally.file", target: fileAt.toISOString(), details: { bills, entries } });
+  return { fileAt, bills, entries };
+}
+
+/** Takes a file back: its bills and entries are ready again, to correct and put in a new one. For a file Tally refused. */
+export async function undoTallyFile(actorId: string, fileAt: Date) {
+  await tallyUser(actorId);
+  const { sheets } = await openEntries();
+  const used = (await TallyRow.distinct("sheet", { "tally.fileAt": fileAt })) as string[];
+  if (used.some((id) => !sheets.some(({ sheet }) => sheet.id === id))) throw Error("This file has entries of a sheet that has been removed, so it can’t be taken back.");
+  await mongoose.connection.transaction(async (session) => {
+    const rows = await TallyRow.updateMany({ "tally.fileAt": fileAt }, { $unset: { tally: 1 } }, { session });
+    const orders = await Order.updateMany({ "tally.fileAt": fileAt }, { $unset: { tally: 1 } }, { session, timestamps: false });
+    if (!rows.modifiedCount && !orders.modifiedCount) throw Error("This file has already been taken back.");
+    await AuditLog.create([{ actorId, action: "tally.file-undo", target: fileAt.toISOString(), details: { bills: orders.modifiedCount, rows: rows.modifiedCount } }], { session });
+  });
 }
 
 /**
- * A file made before, drawn again from its bills: nothing changes, so it can be downloaded as often as
- * needed, and a Tally name or ledger corrected since is used. A file is never handed over with a bill missing.
+ * A file made before, drawn again: nothing changes, so it can be downloaded as often as needed. The website's
+ * bills use a Tally name or ledger corrected since; a sheet's entries are as they went in. A file is never
+ * handed over with a bill missing.
  */
 export async function tallyFile(actorId: string, fileAt: Date) {
   await tallyUser(actorId);
   const settings = await tallySettings();
-  const orders = await Order.find({ "tally.fileAt": fileAt }).sort(byBillDate).select(FIELDS).lean<StoredOrder[]>();
-  if (!settings || !orders.length) return null;
-  const results = await outcomes(orders, settings);
+  const [orders, entries] = await Promise.all([
+    Order.find({ "tally.fileAt": fileAt }).sort(byBillDate).select(FIELDS).lean<StoredOrder[]>(),
+    entriesIn(fileAt),
+  ]);
+  if (!orders.length && !entries.length) return null;
+  const results = settings ? await outcomes(orders, settings) : [];
   const vouchers = readyOf(results);
   if (vouchers.length < orders.length) {
     const { order, outcome } = results.find((result) => result.outcome.kind !== "ready")!;
@@ -97,7 +123,11 @@ export async function tallyFile(actorId: string, fileAt: Date) {
     throw Error(`This file can’t be made again yet. Bill ${billNumber(order as { number: string })}: ${why}.`);
   }
   const state = stateName((await taxProfile(true)).stateCode) ?? stateName(SHOP_STATE)!;
-  return { xml: tallyXml(vouchers, state), name: `tally-${istDate(fileAt)}-${vouchers.length}-bills.xml` };
+  const count = vouchers.length + entries.length;
+  return {
+    xml: tallyXml(vouchers, state, entries.map(({ id, voucher }) => ({ ...voucher, id }))),
+    name: `tally-${istDate(fileAt)}-${count}-${entries.length ? "entries" : "bills"}.xml`,
+  };
 }
 
 /** One row to type into Tally by hand, for a month: a bill or refund the file can't carry. */
@@ -105,7 +135,62 @@ export type ByHand = { key: string; orderId: string; bill: string; at: Date; pai
 /** A pack or ledger that bills are waiting for, and how many bills. */
 export type Waiting = { key: string; name: string; packId?: string; bills: number };
 
-/** Everything the Tally page shows, with the month whose by-hand entries are wanted ("2026-12"). */
+export type TallyFile = { fileAt: Date; count: number; totalPaise: number; first: string; last: string };
+/** The first page: what is ready in each part, the names Tally may not know, and the files made so far. */
+export async function tallyHome() {
+  const [open, orderFiles, entryFiles] = await Promise.all([
+    openEntries(),
+    Order.aggregate<{ _id: Date; count: number; totalPaise: number; first: Date; last: Date }>([
+      { $match: { "tally.fileAt": { $exists: true } } },
+      { $group: { _id: "$tally.fileAt", count: { $sum: 1 }, totalPaise: { $sum: "$tally.totalPaise" }, first: { $min: "$bill.issuedAt" }, last: { $max: "$bill.issuedAt" } } },
+    ]),
+    TallyRow.aggregate<{ _id: Date; count: number; totalPaise: number; first: string; last: string }>([
+      { $match: { "tally.fileAt": { $exists: true }, "tally.voucher": { $exists: true } } },
+      { $group: { _id: "$tally.fileAt", count: { $sum: 1 }, totalPaise: { $sum: "$tally.voucher.totalPaise" }, first: { $min: "$tally.voucher.date" }, last: { $max: "$tally.voucher.date" } } },
+    ]),
+  ]);
+  const { settings, lists } = open;
+  const results = settings ? await outcomes(await Order.find(unsent(settings)).select(FIELDS).lean<StoredOrder[]>(), settings) : [];
+  const bills = readyOf(results);
+  const parts = [
+    { id: WEBSITE, name: "Website bills", href: "/bills", ready: bills.length, unfinished: results.filter(({ outcome }) => outcome.kind === "waiting").length, totalPaise: bills.reduce((sum, bill) => sum + bill.totalPaise, 0) },
+    ...open.sheets.map(({ sheet, entries }) => {
+      const ready = readyEntries(entries);
+      return { id: sheet.id, name: sheet.name, href: `/sheets/${sheet.id}`, ready: ready.length, unfinished: entries.length - ready.length, totalPaise: ready.reduce((sum, entry) => sum + entry.totalPaise, 0) };
+    }),
+  ];
+  // Tally refuses an entry with a name it doesn't have; that can only be told once its own lists are here
+  const vouchers = open.sheets.flatMap(({ entries }) => readyEntries(entries).map(({ voucher }) => voucher));
+  const unknown = (has: { name: string }[], used: string[]) => {
+    const names = new Set(has.map(({ name }) => name.toLowerCase()));
+    return names.size ? [...new Set(used)].filter((name) => !names.has(name.toLowerCase())).sort((a, b) => a.localeCompare(b)) : [];
+  };
+  const files = new Map<number, TallyFile>();
+  for (const { _id, count, totalPaise, first, last } of [...orderFiles.map((file) => ({ ...file, first: istDate(file.first), last: istDate(file.last) })), ...entryFiles]) {
+    const other = files.get(_id.getTime());
+    files.set(_id.getTime(), {
+      fileAt: _id,
+      count: count + (other?.count ?? 0),
+      totalPaise: totalPaise + (other?.totalPaise ?? 0),
+      first: other && other.first < first ? other.first : first,
+      last: other && other.last > last ? other.last : last,
+    });
+  }
+  return {
+    settings,
+    parts,
+    unknown: {
+      ledgers: unknown(lists.ledgers, [
+        ...bills.flatMap((bill) => [bill.party, ...bill.items.map((item) => item.ledger), ...bill.ledgers.map((ledger) => ledger.name)]),
+        ...vouchers.flatMap((voucher) => [...voucher.postings, ...voucher.items].map((line) => line.ledger)),
+      ]),
+      items: unknown(lists.items, [...bills, ...vouchers].flatMap((voucher) => voucher.items.map((item) => item.name))),
+    },
+    files: [...files.values()].sort((a, b) => b.fileAt.getTime() - a.fileAt.getTime()),
+  };
+}
+
+/** Everything the Website bills page shows, with the month whose by-hand entries are wanted ("2026-12"). */
 export async function tallyOverview(month: string) {
   const settings = await tallySettings();
   const from = startOf(`${month}-01`);
@@ -117,23 +202,10 @@ export async function tallyOverview(month: string) {
     // whether providers billed anything in their own name that month (their sales, never in a file)
     Order.exists({ providerBills: { $elemMatch: { issuedAt: { $gte: from, $lt: to } } } }).then(Boolean),
   ]);
-  if (!settings) return { settings, unnamed, unrated, providerBills, ready: [] as Voucher[], held: 0, waiting: [] as Waiting[], files: [], byHand: [] as ByHand[] };
+  if (!settings) return { settings, unnamed, unrated, providerBills, ready: [] as Voucher[], held: 0, waiting: [] as Waiting[], byHand: [] as ByHand[] };
 
-  const [orders, files, reissued, refunds] = await Promise.all([
+  const [orders, reissued, refunds] = await Promise.all([
     Order.find(unsent(settings)).sort(byBillDate).select(FIELDS).lean<StoredOrder[]>(),
-    Order.aggregate<{ _id: Date; bills: number; totalPaise: number; first: Date; last: Date }>([
-      { $match: { "tally.fileAt": { $exists: true } } },
-      {
-        $group: {
-          _id: "$tally.fileAt",
-          bills: { $sum: 1 },
-          totalPaise: { $sum: "$tally.totalPaise" },
-          first: { $min: "$bill.issuedAt" },
-          last: { $max: "$bill.issuedAt" },
-        },
-      },
-      { $sort: { _id: -1 } },
-    ]),
     Order.find({ "tally.fileAt": { $exists: true }, "bill.revision": { $gt: 0 }, "bill.issuedAt": { $gte: from, $lt: to } })
       .select(FIELDS)
       .lean<StoredOrder[]>(),
@@ -189,7 +261,6 @@ export async function tallyOverview(month: string) {
     ready: readyOf(results),
     held,
     waiting: [...waiting.values()].sort((a, b) => b.bills - a.bills),
-    files: files.map(({ _id, ...file }) => ({ fileAt: _id, ...file })),
     byHand: byHand.sort((a, b) => a.at.getTime() - b.at.getTime()),
   };
 }
