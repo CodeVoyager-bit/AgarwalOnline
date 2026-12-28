@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { BILL_STYLES, type SectionKey } from "@/lib/settings/shop";
 import { CustomizeForm } from "./customize-form";
 import { BillStyles } from "./bill-styles";
+import { wholesaleUrl } from "@/lib/wholesale/host";
 
 export const CUSTOMIZE_TITLES: Record<SectionKey, string> = {
   bill: "Bills",
@@ -14,6 +15,7 @@ export const CUSTOMIZE_TITLES: Record<SectionKey, string> = {
   numbers: "Order and quotation numbers",
   defaults: "Form defaults",
   queues: "Work queue timings",
+  wholesale: "Wholesale",
   team: "Developer and team",
 };
 
@@ -108,6 +110,14 @@ export function CustomizeSections({ saved, tech }: { saved: Record<SectionKey, R
         <p>
           When an item in the <Link href="/admin">Overview</Link> work queue counts as late and moves up the list.
         </p>
+      </Section>
+      <Section id="wholesale" values={saved.wholesale} submit="Save wholesale">
+        <p>
+          Agarwal Stores’ wholesale: its own items, shops, orders and bills. Shops use{" "}
+          <a href={wholesaleUrl()}>{wholesaleUrl().replace(/^https?:\/\//, "")}</a>; you and your staff work in{" "}
+          <Link href="/admin/wholesale/bill">New bill</Link> and the pages beside it in the menu.
+        </p>
+        <p>Nothing here changes Agarwal Online’s products, stock, orders or sales.</p>
       </Section>
       {tech && (
         <Section id="team" values={saved.team} submit="Save developer and team">

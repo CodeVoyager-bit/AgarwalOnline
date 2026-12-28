@@ -38,16 +38,19 @@ export default function StaffChrome({
   user,
   locale,
   footer,
+  wholesale,
   children,
 }: {
   role: StaffRole;
   user: StaffUser;
   locale: Locale;
   footer: ReactNode;
+  /** Wholesale is switched on, so its pages are in the menu and the search. */
+  wholesale: boolean;
   children: ReactNode;
 }) {
   const roles = useMemo(() => rolesFor(role), [role]);
-  const groups = useMemo(() => navFor(roles), [roles]);
+  const groups = useMemo(() => navFor(roles, wholesale), [roles, wholesale]);
   const text = staffCopy[locale];
   const shop = copy[locale];
   const pathname = usePathname();
@@ -91,7 +94,7 @@ export default function StaffChrome({
         user={user}
         bell={!delivery}
         finder={
-          delivery ? null : <StaffFinder roles={roles} locale={locale} variant="popover" inputRef={finderInput} />
+          delivery ? null : <StaffFinder roles={roles} locale={locale} wholesale={wholesale} variant="popover" inputRef={finderInput} />
         }
       />
       <main id="main">
@@ -104,6 +107,7 @@ export default function StaffChrome({
       <StaffTabs
         locale={locale}
         delivery={delivery}
+        counter={role === "counter"}
         chats={hasPermission(roles, "chat:support")}
         products={hasPermission(roles, "catalog:write")}
         onSearch={() => setSheet({ kind: "search", at: pathname })}
@@ -111,7 +115,7 @@ export default function StaffChrome({
       />
       {open === "search" && (
         <Modal title={text.search.label} onClose={close} closeLabel={text.sheet.close} variant="full" initialFocus={sheetInput}>
-          <StaffFinder roles={roles} locale={locale} variant="inline" inputRef={sheetInput} onPick={close} />
+          <StaffFinder roles={roles} locale={locale} wholesale={wholesale} variant="inline" inputRef={sheetInput} onPick={close} />
         </Modal>
       )}
       {open === "more" && (

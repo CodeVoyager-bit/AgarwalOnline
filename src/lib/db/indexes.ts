@@ -24,6 +24,7 @@ const MODEL_FILES = [
   () => import("../reviews/models"),
   () => import("../schools/models"),
   () => import("../tally/models"),
+  () => import("../wholesale/models"),
 ];
 
 /**

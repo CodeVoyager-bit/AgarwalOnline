@@ -26,13 +26,15 @@ type StaffCopy = {
     more: string;
     deliveries: string;
     account: string;
+    bill: string;
+    bills: string;
   };
   search: {
     label: string;
     placeholder: string;
-    groups: Record<"record" | "setting" | "action" | "page" | "goto" | "product" | "order" | "customer", string>;
+    groups: Record<"record" | "setting" | "action" | "page" | "goto" | "product" | "order" | "customer" | "wholesale", string>;
     /** The chips that narrow the search to one kind of thing. */
-    scopes: Record<"all" | "product" | "order" | "customer" | "settings", string>;
+    scopes: Record<"all" | "product" | "order" | "customer" | "wholesale" | "settings", string>;
     searching: string;
     ordersMatching: (q: string) => string;
     customersMatching: (q: string) => string;
@@ -62,6 +64,7 @@ export const staffCopy: Record<Locale, StaffCopy> = {
       customers: "Customers",
       money: "Money",
       schools: "Schools",
+      wholesale: "Wholesale",
       setup: "Setup",
       delivery: "Delivery",
     },
@@ -86,6 +89,11 @@ export const staffCopy: Record<Locale, StaffCopy> = {
       audit: "Audit trail",
       pins: "Delivery PIN codes",
       deliveries: "My deliveries",
+      wholesaleBill: "New bill",
+      wholesaleOrders: "Wholesale orders",
+      wholesaleItems: "Items & rates",
+      wholesaleShops: "Shops & khata",
+      wholesaleBills: "Bills & day’s total",
     },
     tabs: {
       label: "Workspace tabs",
@@ -97,6 +105,8 @@ export const staffCopy: Record<Locale, StaffCopy> = {
       more: "More",
       deliveries: "Deliveries",
       account: "Account",
+      bill: "New bill",
+      bills: "Bills",
     },
     search: {
       label: "Search the workspace",
@@ -105,13 +115,14 @@ export const staffCopy: Record<Locale, StaffCopy> = {
         product: "Products",
         order: "Orders",
         customer: "Customers",
+        wholesale: "Wholesale shops",
         record: "See all",
         setting: "Settings",
         action: "Actions",
         page: "Pages",
         goto: "Go to",
       },
-      scopes: { all: "All", product: "Products", order: "Orders", customer: "Customers", settings: "Settings and pages" },
+      scopes: { all: "All", product: "Products", order: "Orders", customer: "Customers", wholesale: "Wholesale", settings: "Settings and pages" },
       searching: "Searching…",
       ordersMatching: (q) => `Orders matching “${q}”`,
       customersMatching: (q) => `Customers matching “${q}”`,
@@ -139,6 +150,7 @@ export const staffCopy: Record<Locale, StaffCopy> = {
       customers: "ग्राहक",
       money: "पैसे",
       schools: "शाळा",
+      wholesale: "घाऊक",
       setup: "सेटअप",
       delivery: "वितरण",
     },
@@ -163,6 +175,11 @@ export const staffCopy: Record<Locale, StaffCopy> = {
       audit: "बदलांची नोंद",
       pins: "वितरणाचे पिन कोड",
       deliveries: "माझ्या डिलिव्हरी",
+      wholesaleBill: "नवीन बिल",
+      wholesaleOrders: "घाऊक ऑर्डर",
+      wholesaleItems: "वस्तू व दर",
+      wholesaleShops: "दुकाने व खाते",
+      wholesaleBills: "बिले व दिवसाची बेरीज",
     },
     tabs: {
       label: "कामाचे टॅब",
@@ -174,6 +191,8 @@ export const staffCopy: Record<Locale, StaffCopy> = {
       more: "अधिक",
       deliveries: "डिलिव्हरी",
       account: "खाते",
+      bill: "नवीन बिल",
+      bills: "बिले",
     },
     search: {
       label: "कामात शोधा",
@@ -182,13 +201,14 @@ export const staffCopy: Record<Locale, StaffCopy> = {
         product: "उत्पादने",
         order: "ऑर्डर",
         customer: "ग्राहक",
+        wholesale: "घाऊक दुकाने",
         record: "सर्व पाहा",
         setting: "सेटिंग्ज",
         action: "कामे",
         page: "पाने",
         goto: "थेट जा",
       },
-      scopes: { all: "सर्व", product: "उत्पादने", order: "ऑर्डर", customer: "ग्राहक", settings: "सेटिंग्ज व पाने" },
+      scopes: { all: "सर्व", product: "उत्पादने", order: "ऑर्डर", customer: "ग्राहक", wholesale: "घाऊक", settings: "सेटिंग्ज व पाने" },
       searching: "शोधत आहे…",
       ordersMatching: (q) => `“${q}” शी जुळणाऱ्या ऑर्डर`,
       customersMatching: (q) => `“${q}” शी जुळणारे ग्राहक`,

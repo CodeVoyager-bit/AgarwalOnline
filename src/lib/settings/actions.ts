@@ -6,6 +6,7 @@ import type { MutationState } from "../commerce/actions";
 import { log } from "../logger";
 import { BILL_STYLES, SECTION_KEYS, saveBillStyle, saveShopSettings, type SectionKey } from "./shop";
 import { storeEvidence } from "../evidence/service";
+import { switchProblem, switched } from "../wholesale/switches";
 
 const SAVED: Record<SectionKey, string> = {
   bill: "Bill settings saved. Every bill opened from now on uses them.",
@@ -17,6 +18,7 @@ const SAVED: Record<SectionKey, string> = {
   numbers: "Numbering saved. New orders and quotations use it.",
   defaults: "Defaults saved. New packs, areas and offers start from them.",
   queues: "Work queue timings saved.",
+  wholesale: "Wholesale settings saved.",
   team: "Developer and team saved. The footer card and the team page show it within a minute.",
 };
 
@@ -25,7 +27,12 @@ export async function customizeAction(_state: MutationState, form: FormData): Pr
   try {
     const user = await requirePermission("settings:write");
     const section = z.enum(SECTION_KEYS as [SectionKey, ...SectionKey[]]).parse(form.get("section"));
+    if (section === "wholesale") {
+      const problem = await switchProblem(form);
+      if (problem) return { error: problem };
+    }
     await saveShopSettings(user.id, section, form);
+    if (section === "wholesale") await switched();
     // the shop front sits on every page; the rest show on a handful, all rendered per request
     revalidatePath("/", "layout");
     return { success: SAVED[section] };

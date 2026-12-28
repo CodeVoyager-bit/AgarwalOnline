@@ -31,6 +31,7 @@ export function AdaptiveShell({
   staffRole,
   staffUser,
   locale,
+  wholesale,
   children,
 }: {
   header: React.ReactNode;
@@ -40,12 +41,14 @@ export function AdaptiveShell({
   staffRole: StaffRole | null;
   staffUser: StaffUser | null;
   locale: Locale;
+  /** Wholesale is switched on (Settings → Wholesale). */
+  wholesale: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   if (staffRole && staffUser && isStaffPath(pathname))
     return (
-      <StaffChrome role={staffRole} user={staffUser} locale={locale} footer={staffFooter}>
+      <StaffChrome role={staffRole} user={staffUser} locale={locale} footer={staffFooter} wholesale={wholesale}>
         {children}
       </StaffChrome>
     );

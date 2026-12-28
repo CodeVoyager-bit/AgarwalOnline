@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
-import { Crown, Store, Truck, Wrench, type LucideIcon } from "lucide-react";
+import { Crown, ReceiptText, Store, Truck, Wrench, type LucideIcon } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Modal } from "@/components/modal";
 import { staffAction } from "@/lib/staff/actions";
 
 export type RoleChoice = { value: string; label: string; summary: string };
 
-const ICONS: Record<string, LucideIcon> = { delivery: Truck, admin: Store, "super-admin": Crown, tech: Wrench };
+const ICONS: Record<string, LucideIcon> = { delivery: Truck, counter: ReceiptText, admin: Store, "super-admin": Crown, tech: Wrench };
 
 /**
  * One account in "Add a staff member": an Add button that opens a sheet with the roles, each

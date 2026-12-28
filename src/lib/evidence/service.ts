@@ -42,6 +42,9 @@ export async function storeEvidence(
         "product",
         "product-draft",
         "team",
+        "wholesale-item",
+        "wholesale-shop",
+        "wholesale-order",
       ]),
       orderId: objectId.optional(),
       complaintId: objectId.optional(),
@@ -96,7 +99,11 @@ export async function storeEvidence(
   } else if (data.purpose === "team") {
     // the developer's photo: Settings → Developer and team
     if (!hasPermission(actor.roles as Role[], "tech:write")) throw Error("FORBIDDEN");
+  } else if (data.purpose === "wholesale-item") {
+    if (!hasPermission(actor.roles as Role[], "wholesale:manage")) throw Error("FORBIDDEN");
   }
+  // "wholesale-shop" and "wholesale-order": a shop's own photo of its front or its list; whoever is signed in may
+  // add one, and only they and wholesale staff can open it (api/evidence)
 
   const bytes = Buffer.from(await input.file.arrayBuffer());
   // the type the browser sent is only a claim: the file's own first bytes must say the same
@@ -142,7 +149,7 @@ export async function storeEvidence(
   } else {
     // on the shop's own server (src/lib/evidence/disk.ts): a public photo is resized now and served
     // as a file from /media; a private one gets its /api/evidence address once it has an id, below
-    const isPublic = data.purpose === "product" || data.purpose === "product-draft" || data.purpose === "team";
+    const isPublic = ["product", "product-draft", "team", "wholesale-item"].includes(data.purpose);
     await saveToDisk(key, bytes, isPublic);
     if (isPublic) url = `/media/${baseName(key)}`;
   }
@@ -158,7 +165,7 @@ export async function storeEvidence(
     // product photos are catalogue content, not evidence: they must never expire; a draft one
     // goes away unless the product it was chosen for is sent for approval
     // the developer's photo stays as long as the card shows it
-    ...(data.purpose === "product" || data.purpose === "team"
+    ...(["product", "team", "wholesale-item"].includes(data.purpose)
       ? {}
       : {
           expiresAt: new Date(

@@ -111,6 +111,14 @@ const customize: FinderEntry[] = [
     ["रंग", "रंगसंगती", "थीम", "घोषणा", "सूचना", "मुख्य पान", "तळटीप"],
   ),
   custom(
+    "wholesale",
+    "Wholesale: off, testing or in use, open to shops, staff limit, smallest order",
+    "घाऊक: बंद, चाचणी किंवा सुरू, दुकानांसाठी खुले, कर्मचारी मर्यादा",
+    ["Wholesale", "घाऊक"],
+    ["wholesale", "wholesaler", "wholesale site", "testing", "open to shops", "staff limit", "minimum order", "bill letters", "wholesale phone"],
+    ["घाऊक", "चाचणी", "मर्यादा"],
+  ),
+  custom(
     "messages",
     "Messages customers get about their order",
     "ग्राहकांना ऑर्डरबद्दल जाणारे संदेश",
@@ -581,6 +589,11 @@ const pageWords: Record<StaffNavKey, { keywords: string[]; keywordsMr: string[] 
   audit: { keywords: ["log", "history", "who changed", "activity", "sign ins"], keywordsMr: ["नोंद", "इतिहास"] },
   pins: { keywords: ["pincode", "pin code", "postal code", "deliver to", "serviceable", "address"], keywordsMr: ["पिन", "पिन कोड"] },
   deliveries: { keywords: ["my deliveries", "stops", "route", "deliver"], keywordsMr: ["डिलिव्हरी"] },
+  wholesaleBill: { keywords: ["wholesale bill", "new bill", "counter", "billing", "invoice", "make a bill"], keywordsMr: ["बिल", "घाऊक"] },
+  wholesaleOrders: { keywords: ["wholesale orders", "shop orders", "to answer", "add an order"], keywordsMr: ["घाऊक", "ऑर्डर"] },
+  wholesaleItems: { keywords: ["wholesale items", "wholesale rates", "rate list", "copy from agarwal online", "excel"], keywordsMr: ["घाऊक", "दर"] },
+  wholesaleShops: { keywords: ["wholesale shops", "khata", "udhaar", "credit limit", "invite a shop", "invitation", "wholesaler"], keywordsMr: ["घाऊक", "खाते", "उधार"] },
+  wholesaleBills: { keywords: ["wholesale bills", "day total", "today's total", "returns", "cancel a bill", "wrong bill"], keywordsMr: ["घाऊक", "बिले"] },
 };
 
 const menuPages: FinderEntry[] = STAFF_NAV.flatMap((group) =>

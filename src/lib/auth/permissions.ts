@@ -1,10 +1,10 @@
-export const roles = ["customer", "delivery", "admin", "super-admin", "tech"] as const;
+export const roles = ["customer", "delivery", "counter", "admin", "super-admin", "tech"] as const;
 export type Role = (typeof roles)[number];
 /**
  * Everyone holds "customer"; at most one of these is added on top. "tech" is an owner who also looks
  * after the site's own settings (the developer credits), so it always comes with "super-admin".
  */
-export const staffRoles = ["delivery", "admin", "super-admin", "tech"] as const;
+export const staffRoles = ["delivery", "counter", "admin", "super-admin", "tech"] as const;
 export type StaffRole = (typeof staffRoles)[number];
 /** Every role an account can be given, in the order the owner's pickers list them. */
 export const accountRoles = ["customer", ...staffRoles] as const;
@@ -18,6 +18,8 @@ export const grants = {
     "complaint:own",
   ],
   delivery: ["profile:own", "delivery:assigned", "cod:collect"],
+  // bills wholesale at the counter, and sees nothing of Agarwal Online's customers and orders
+  counter: ["profile:own", "wholesale:bill"],
   admin: [
     "profile:own",
     "catalog:write",
@@ -33,6 +35,10 @@ export const grants = {
     "review:moderate",
     // the PIN codes customers pick from on the address form (owner and admins add and remove them)
     "area:pins",
+    // wholesale has two of its own, so it can be split from Agarwal Online later: making bills and
+    // answering orders, and looking after items and shops
+    "wholesale:bill",
+    "wholesale:manage",
   ],
   "super-admin": [
     "profile:own",
@@ -56,6 +62,8 @@ export const grants = {
     "promotion:write",
     "review:moderate",
     "area:pins",
+    "wholesale:bill",
+    "wholesale:manage",
   ],
   // also holds super-admin (rolesFor), so this only adds what the owner can't do
   tech: ["tech:write"],
@@ -79,7 +87,7 @@ export const mayUseTally = (user: { roles: readonly string[]; tallyAccessAt?: Da
 /** The workspace a user works in, if any: Tech works as an owner, so this says "super-admin" for them. */
 export function staffRoleOf(userRoles: readonly Role[]): StaffRole | null {
   return (
-    (["super-admin", "admin", "delivery"] as const).find((role) =>
+    (["super-admin", "admin", "counter", "delivery"] as const).find((role) =>
       userRoles.includes(role),
     ) ?? null
   );
@@ -93,6 +101,7 @@ export const ownerLevel = (role: string | null) => role === "super-admin" || rol
 /** Where a staff member's workspace opens, or null for a plain customer. Owners start on the day's orders too. */
 export function staffHome(userRoles: readonly Role[]) {
   const role = staffRoleOf(userRoles);
+  if (role === "counter") return "/admin/wholesale/bill";
   return role === "super-admin" || role === "admin" ? "/admin" : role === "delivery" ? "/delivery" : null;
 }
 /** Every role that grants this permission. */

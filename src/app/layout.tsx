@@ -5,6 +5,7 @@ import "./playful.css";
 import "./studio.css";
 import "./shop.css";
 import "./staff.css";
+import "./wholesale.css";
 import { PlayfulFx } from "@/components/playful";
 import { NavProgress } from "@/components/nav-progress";
 import { Suspense } from "react";
@@ -24,11 +25,14 @@ import { KeyboardAware } from "@/components/keyboard-aware";
 import { ServiceWorker } from "@/components/service-worker";
 import { pushPublicKey } from "@/lib/push/service";
 import { getEnv } from "@/lib/env";
+import { wholesaleOn } from "@/lib/wholesale/switches";
 import { shopSettings } from "@/lib/settings/shop";
 import { cornerVars, themeOf, themeVars } from "@/lib/settings/themes";
 import { Analytics } from "@/components/analytics";
 import { TallyFrame, tallyMetadata } from "@/components/tally-frame";
 import { onTallySite } from "@/lib/tally/host";
+import { WholesaleFrame, wholesaleMetadata } from "@/components/wholesale/frame";
+import { onWholesaleSite } from "@/lib/wholesale/host";
 
 const display = localFont({
   src: "../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2",
@@ -42,6 +46,7 @@ const display = localFont({
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
   if (await onTallySite()) return tallyMetadata();
+  if (await onWholesaleSite()) return wholesaleMetadata();
   const front = await shopSettings("storefront");
   return {
     // resolves the relative canonical and share-image links pages set
@@ -95,7 +100,9 @@ export default async function RootLayout({
   }
   // the Tally address (src/app/tally) has its own header, and nothing of the shop around it
   const onTally = await onTallySite();
-  const [locale, categories, sections, user, areas, onOffer, front] = await Promise.all([
+  // and so has the wholesale one (src/app/wholesale)
+  const onWholesale = await onWholesaleSite();
+  const [locale, categories, sections, user, areas, onOffer, front, wholesale] = await Promise.all([
     currentLocale(),
     catalogCategories(),
     catalogSections(),
@@ -104,12 +111,13 @@ export default async function RootLayout({
     // "Offers" and "Deals" only when something really sells below MRP
     anyOnOffer(),
     shopSettings("storefront"),
+    wholesaleOn(),
   ]);
   // the colours the owners picked in Customize → Shop front (src/lib/settings/themes.ts)
   const theme = themeOf(front.theme, front);
   const staffRole = staffRoleOf(user?.roles ?? []);
   // staff aren't counted: their clicks would read as shoppers
-  const gaId = staffRole || onTally ? undefined : getEnv().GA_MEASUREMENT_ID;
+  const gaId = staffRole || onTally || onWholesale ? undefined : getEnv().GA_MEASUREMENT_ID;
   const { at: basketAt, lines: basket } = await storedBasket(user?.id);
   return (
     <html
@@ -141,7 +149,7 @@ export default async function RootLayout({
           Skip to content
         </a>
         <KeyboardAware />
-        {!onTally && <ServiceWorker account={user && pushPublicKey() ? user.id : null} signedOut={!user} />}
+        {!onTally && !onWholesale && <ServiceWorker account={user && pushPublicKey() ? user.id : null} signedOut={!user} />}
         <BasketProvider
           at={basketAt}
           lines={Object.fromEntries(
@@ -153,11 +161,14 @@ export default async function RootLayout({
         >
           {onTally ? (
             <TallyFrame user={user}>{children}</TallyFrame>
+          ) : onWholesale ? (
+            <WholesaleFrame>{children}</WholesaleFrame>
           ) : (
             <AdaptiveShell
               staffRole={staffRole}
               staffUser={user && staffRole ? { name: user.name, phone: user.phone, email: user.email } : null}
               locale={locale}
+              wholesale={wholesale}
               header={<Header locale={locale} categories={categories} sections={sections} offers={onOffer} />}
               footer={
                 <SiteFooter

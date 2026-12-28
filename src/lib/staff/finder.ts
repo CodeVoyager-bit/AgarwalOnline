@@ -6,7 +6,7 @@ import { navFor } from "./nav";
 import { FINDER_INDEX, type FinderEntry, type FinderKind } from "./search-index";
 
 /** "product", "order" and "customer" are real records, found on the server as you type (records.ts). */
-export type FinderGroupKind = "record" | FinderKind | "goto" | "product" | "order" | "customer";
+export type FinderGroupKind = "record" | FinderKind | "goto" | "product" | "order" | "customer" | "wholesale";
 export type FinderHit = { id: string; kind: FinderGroupKind; title: string; hint?: string; href: string; image?: string };
 export type FinderGroup = { kind: FinderGroupKind; hits: FinderHit[] };
 
@@ -132,10 +132,12 @@ function rank(items: Prepared[], words: string[], forgiving: boolean) {
  */
 export function findInWorkspace(
   query: string,
-  { roles, locale }: { roles: readonly Role[]; locale: Locale },
+  { roles, locale, wholesale = true }: { roles: readonly Role[]; locale: Locale; /** false while wholesale is switched off. */ wholesale?: boolean },
 ): FinderGroup[] {
   const words = normalizeSearch(query).split(" ").filter(Boolean).slice(0, 6);
-  const allowed = index().filter((item) => hasPermission(roles, item.entry.permission));
+  const allowed = index().filter(
+    (item) => hasPermission(roles, item.entry.permission) && (wholesale || !item.entry.permission.startsWith("wholesale:")),
+  );
   const toHit = (entry: FinderEntry, kind: FinderGroupKind = entry.kind): FinderHit => ({
     id: entry.id,
     kind,

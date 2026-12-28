@@ -32,6 +32,7 @@ export const metadata = { title: "Staff & roles", robots: { index: false } };
 
 const labels: Record<string, string> = {
   delivery: "Delivery partner",
+  counter: "Counter",
   admin: "Admin",
   "super-admin": "Owner",
   tech: "Tech",
@@ -39,11 +40,12 @@ const labels: Record<string, string> = {
 const ROLE_OPTION = {
   customer: "Customer",
   delivery: "Delivery partner",
+  counter: "Counter (wholesale bills only)",
   admin: "Admin",
   "super-admin": "Owner (super admin)",
   tech: "Tech (owner and the site's own settings)",
 } as const;
-/** The same five roles, in the same order, in every picker on this page. */
+/** The same roles, in the same order, in every picker on this page. */
 const roleOptions = accountRoles.map((role) => (
   <option key={role} value={role}>
     {ROLE_OPTION[role]}
@@ -66,6 +68,7 @@ const pickARole = (roles: readonly (keyof typeof ROLE_OPTION)[]) => [
 const SUMMARY: Record<string, string> = {
   delivery:
     "Delivers the orders assigned to them and records the cash they collect.",
+  counter: "Makes wholesale bills, answers wholesale orders and sees the day’s bills. Nothing of Agarwal Online’s customers or orders.",
   admin:
     "Runs the day: orders, packing, delivery, catalog, stock, customers and support.",
   "super-admin":
@@ -93,6 +96,8 @@ const CAN: Partial<Record<Permission, string>> = {
   "promotion:write": "Create and pause offers",
   "refund:write": "Issue refunds",
   "audit:read": "Read the audit trail",
+  "wholesale:bill": "Make wholesale bills, take payments and answer orders",
+  "wholesale:manage": "Look after wholesale items, shops and khata",
 };
 
 /** Accounts made from a phone number get a stand-in address like 9000000001@phone.ags.invalid. */

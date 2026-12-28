@@ -19,6 +19,7 @@ const ROLE_NAMES: Record<string, string> = {
   "super-admin": "Owner",
   tech: "Tech",
   admin: "Admin",
+  counter: "Counter",
   delivery: "Delivery partner",
   customer: "Customer",
 };

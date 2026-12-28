@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CornerDownLeft, File, Package, Search, SlidersHorizontal, UserRound, UserRoundSearch, X, Zap, ReceiptText, type LucideIcon } from "lucide-react";
+import { CornerDownLeft, File, Package, Search, SlidersHorizontal, Store, UserRound, UserRoundSearch, X, Zap, ReceiptText, type LucideIcon } from "lucide-react";
 import { hasPermission, type Role } from "@/lib/auth/permissions";
 import type { RecordHit } from "@/lib/staff/records";
 import type { Locale } from "@/lib/locale-types";
@@ -15,6 +15,7 @@ const KIND_ICONS: Record<FinderGroupKind, LucideIcon> = {
   product: Package,
   order: ReceiptText,
   customer: UserRound,
+  wholesale: Store,
   record: ReceiptText,
   setting: SlidersHorizontal,
   action: Zap,
@@ -23,14 +24,14 @@ const KIND_ICONS: Record<FinderGroupKind, LucideIcon> = {
 };
 const noop = () => () => {};
 
-type Scope = "all" | "product" | "order" | "customer" | "settings";
+type Scope = "all" | "product" | "order" | "customer" | "wholesale" | "settings";
 /** Which chip a result belongs to: "Orders matching…" goes with orders, "Customers matching…" with customers. */
 const scopeOf = (hit: FinderHit): Exclude<Scope, "all"> =>
   hit.kind === "record"
     ? hit.id === "record.customers"
       ? "customer"
       : "order"
-    : hit.kind === "product" || hit.kind === "order" || hit.kind === "customer"
+    : hit.kind === "product" || hit.kind === "order" || hit.kind === "customer" || hit.kind === "wholesale"
       ? hit.kind
       : "settings";
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -44,12 +45,15 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
  */
 export function StaffFinder({
   roles,
+  wholesale,
   locale,
   variant,
   inputRef,
   onPick,
 }: {
   roles: readonly Role[];
+  /** Wholesale is switched on: its pages and shops can be found. */
+  wholesale: boolean;
   locale: Locale;
   variant: "popover" | "inline";
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -68,8 +72,9 @@ export function StaffFinder({
   const [live, setLive] = useState<{ q: string; hits: RecordHit[] } | null>(null);
   const canProducts = hasPermission(roles, "catalog:write");
   const canOrders = hasPermission(roles, "order:manage");
+  const canShops = wholesale && hasPermission(roles, "wholesale:manage");
   const trimmed = query.trim();
-  const asks = trimmed.length >= 2 && (canProducts || canOrders);
+  const asks = trimmed.length >= 2 && (canProducts || canOrders || canShops);
   // products, orders and customers from the server, a moment after typing pauses
   useEffect(() => {
     if (!asks) return;
@@ -88,11 +93,11 @@ export function StaffFinder({
     };
   }, [asks, trimmed]);
   const searching = asks && live?.q !== trimmed;
-  const found = useMemo(() => findInWorkspace(query, { roles, locale }), [query, roles, locale]);
+  const found = useMemo(() => findInWorkspace(query, { roles, locale, wholesale }), [query, roles, locale, wholesale]);
   const all = useMemo(() => {
     // the last answer stays up until the next arrives, so the list doesn't blink while typing
     const records = asks && live ? live.hits : [];
-    const liveGroups = (["order", "customer", "product"] as const)
+    const liveGroups = (["order", "customer", "wholesale", "product"] as const)
       .map((kind): FinderGroup => ({
         kind,
         hits: records
@@ -107,7 +112,7 @@ export function StaffFinder({
     const lead = found[0]?.kind === "record" ? [...people, ...products] : [...products, ...people];
     return [...lead, ...found.filter((group) => group.kind !== "record"), ...found.filter((group) => group.kind === "record")];
   }, [found, live, asks]);
-  const scopes = (["all", ...(canProducts ? ["product"] : []), ...(canOrders ? ["order", "customer"] : []), "settings"] as Scope[]);
+  const scopes = (["all", ...(canProducts ? ["product"] : []), ...(canOrders ? ["order", "customer"] : []), ...(canShops ? ["wholesale"] : []), "settings"] as Scope[]);
   const counts = (target: Scope) =>
     all.flatMap((group) => group.hits).filter((hit) => hit.kind !== "record" && (target === "all" || scopeOf(hit) === target)).length;
   const groups = scope === "all" ? all : all.map((group) => ({ ...group, hits: group.hits.filter((hit) => scopeOf(hit) === scope) })).filter((group) => group.hits.length);

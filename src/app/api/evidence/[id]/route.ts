@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { hasPermission } from "@/lib/auth/permissions";
 import { currentUser } from "@/lib/auth/session";
 import { objectId } from "@/lib/commerce/service";
 import { Order } from "@/lib/commerce/models";
@@ -15,7 +16,7 @@ export async function GET(
   const evidence = await UploadedEvidence.findById(id);
   if (!evidence) return new Response("Not found", { status: 404 });
   // product photos and the developer's photo are shown to every shopper, signed in or not; the rest stay private
-  const isProductPhoto = evidence.purpose === "product" || evidence.purpose === "team";
+  const isProductPhoto = ["product", "team", "wholesale-item"].includes(evidence.purpose);
   if (!isProductPhoto) {
     const user = await currentUser();
     if (!user) return new Response("Not found", { status: 404 });
@@ -26,6 +27,8 @@ export async function GET(
       allowed = Boolean(
         await Order.exists({ _id: evidence.orderId, assignedTo: user.id }),
       );
+    // a wholesale shop's front or its paper list, for whoever answers it at the counter
+    if (!allowed && evidence.purpose.startsWith("wholesale-")) allowed = hasPermission(user.roles, "wholesale:bill");
     if (!allowed) return new Response("Not found", { status: 404 });
   }
   if (evidence.provider === "cloudinary")

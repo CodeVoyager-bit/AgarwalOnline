@@ -89,7 +89,7 @@ export default async function AuditPage({
     query.at = { ...(validFrom ? { $gte: validFrom } : {}), ...(validTo ? { $lte: validTo } : {}) };
   const [events, actors, total] = await Promise.all([
     AuditLog.find(query).sort({ at: -1 }).limit(200),
-    User.find({ roles: { $in: ["delivery", "admin", "super-admin"] } })
+    User.find({ roles: { $in: ["delivery", "counter", "admin", "super-admin"] } })
       .sort({ name: 1 })
       .select("name roles"),
     AuditLog.countDocuments(query),

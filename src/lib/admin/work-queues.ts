@@ -1,3 +1,4 @@
+import { ordersToAnswer } from "../wholesale/orders";
 import type { Model } from "mongoose";
 import { hasPermission, type Permission, type Role } from "@/lib/auth/permissions";
 import { connectDB } from "@/lib/db/connect";
@@ -275,6 +276,7 @@ export async function staffCounts(user: { id: string; roles: readonly Role[] }):
     ["complaints", "complaint:manage", () => Complaint.countDocuments({ status: "open" })],
     ["lowStock", "inventory:adjust", () => InventoryItem.countDocuments(LOW_STOCK)],
     ["approvals", "approval:review", () => ApprovalRequest.countDocuments({ state: "pending" })],
+    ["wholesale", "wholesale:bill", ordersToAnswer],
     ["feedback", FEEDBACK_PERMISSION, () => OrderFeedback.countDocuments(NEEDS_ATTENTION)],
     [
       "deliveries",

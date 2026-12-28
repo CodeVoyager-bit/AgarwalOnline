@@ -19,6 +19,7 @@ import {
   Timer,
   TriangleAlert,
   Truck,
+  Warehouse,
   type LucideIcon,
 } from "lucide-react";
 import { requirePage } from "@/lib/auth/session";
@@ -184,6 +185,20 @@ export default async function StoreSettings({
         { id: "slip", title: CUSTOMIZE_TITLES.slip, Icon: Package, line: "What packers print" },
         { id: "quotation", title: CUSTOMIZE_TITLES.quotation, Icon: School, line: "How long they last, bank details" },
         { id: "numbers", title: CUSTOMIZE_TITLES.numbers, Icon: Hash, line: "The letters before each number" },
+      ],
+    },
+    {
+      title: "Wholesale",
+      rows: [
+        {
+          id: "wholesale",
+          title: CUSTOMIZE_TITLES.wholesale,
+          Icon: Warehouse,
+          line:
+            saved.wholesale.mode === "off"
+              ? "Off"
+              : `${saved.wholesale.mode === "live" ? "In use" : "Testing"} · ${saved.wholesale.open ? "open to shops" : "shops see “Opening soon”"}`,
+        },
       ],
     },
     {

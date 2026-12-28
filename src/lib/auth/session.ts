@@ -6,8 +6,8 @@ import { connectDB } from "../db/connect";
 import { User } from "../db/models";
 import { assertPermission, hasPermission, mayUseTally, type Permission, type Role } from "./permissions";
 import { sessionUserId } from "./better-auth";
-/** `phone` is missing for people who joined with Google and have not added a number yet. */
-export type Identity = { id: string; name: string; phone?: string; email?: string; roles: Role[]; /** May open the Tally portal. */ tally: boolean };
+/** `phone` is missing for people who joined with Google and have not added a number yet; `phoneVerified` once a code sent to it was typed back. */
+export type Identity = { id: string; name: string; phone?: string; phoneVerified: boolean; email?: string; roles: Role[]; /** May open the Tally portal. */ tally: boolean };
 /** Memoised per request: the layout, header and page all ask. */
 export const currentUser = cache(async (): Promise<Identity | null> => {
   await connectDB();
@@ -19,6 +19,7 @@ export const currentUser = cache(async (): Promise<Identity | null> => {
         id: String(user._id),
         name: user.name,
         phone: user.phone ?? undefined,
+        phoneVerified: Boolean(user.phoneVerified),
         email: user.email ?? undefined,
         roles: user.roles as Role[],
         tally: mayUseTally(user),

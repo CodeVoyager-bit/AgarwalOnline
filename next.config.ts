@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { tallyRewrites } from "./src/lib/tally/site";
+import { wholesaleRewrites } from "./src/lib/wholesale/site";
 const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
@@ -59,9 +60,10 @@ const config: NextConfig = {
       // Customize is part of Settings now; the browser keeps the #section across the redirect
       .concat({ source: "/super-admin/customize", destination: "/super-admin", permanent: false });
   },
-  // tally.agarwalonline.in is the accountant's side: the same app, its own pages (src/lib/tally/site.ts)
+  // tally.agarwalonline.in is the accountant's side and wholesaler.agarwalonline.in is for shops that buy
+  // wholesale: the same app, their own pages (src/lib/tally/site.ts, src/lib/wholesale/site.ts)
   async rewrites() {
-    return { beforeFiles: tallyRewrites(), afterFiles: [], fallback: [] };
+    return { beforeFiles: [...tallyRewrites(), ...wholesaleRewrites()], afterFiles: [], fallback: [] };
   },
   async headers() {
     return [

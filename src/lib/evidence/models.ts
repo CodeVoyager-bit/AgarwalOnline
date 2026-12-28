@@ -11,7 +11,9 @@ const evidenceSchema = new Schema(
       // "product-draft": chosen on Add product before the product exists; it becomes "product" once the product is made
       // "team": the developer's photo on the footer card and /p/team, public like product photos
       // "product-video": a product's video, kept as uploaded and served from /media (src/lib/catalog/videos.ts)
-      enum: ["complaint", "packing", "delivery", "failed-delivery", "product", "product-draft", "team", "product-video"],
+      enum: ["complaint", "packing", "delivery", "failed-delivery", "product", "product-draft", "team", "product-video",
+        // wholesale: an item's photo is public; a shop's front and its paper list open only for it and our staff
+        "wholesale-item", "wholesale-shop", "wholesale-order"],
       required: true,
     },
     provider: { type: String, enum: ["local", "cloudinary"], required: true },

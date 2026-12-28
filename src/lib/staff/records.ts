@@ -7,8 +7,10 @@ import { fuzzyPattern, searchWords, wordPattern } from "@/lib/catalog/search";
 import { formatPrice, orderStage } from "@/lib/display";
 import { productImages } from "@/lib/catalog/images";
 import { escapeRegex } from "@/lib/escape-regex";
+import { findShops } from "@/lib/wholesale/shops";
+import { wholesaleOn } from "@/lib/wholesale/switches";
 
-export type RecordKind = "product" | "order" | "customer";
+export type RecordKind = "product" | "order" | "customer" | "wholesale";
 export type RecordHit = { id: string; kind: RecordKind; title: string; hint: string; href: string; image?: string };
 
 const PER_KIND = 6;
@@ -109,7 +111,7 @@ async function customers(raw: string): Promise<RecordHit[]> {
 }
 
 /**
- * Real records for the workspace search, as you type: products, orders and customers, each only
+ * Real records for the workspace search, as you type: products, orders, customers and wholesale shops, each only
  * for staff allowed to open them. The settings and pages are found in the browser (finder.ts).
  */
 export async function findRecords(query: string, roles: readonly Role[]): Promise<RecordHit[]> {
@@ -119,5 +121,6 @@ export async function findRecords(query: string, roles: readonly Role[]): Promis
   const lookups: Promise<RecordHit[]>[] = [];
   if (hasPermission(roles, "catalog:write")) lookups.push(products(raw));
   if (hasPermission(roles, "order:manage")) lookups.push(orders(raw), customers(raw));
+  if (hasPermission(roles, "wholesale:manage") && (await wholesaleOn())) lookups.push(findShops(raw, PER_KIND));
   return (await Promise.all(lookups)).flat();
 }

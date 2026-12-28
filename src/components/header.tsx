@@ -38,6 +38,7 @@ function workspaceLinks(
     ];
   if (role === "admin") return [{ href: "/admin", label: text.operations }];
   if (role === "delivery") return [{ href: "/delivery", label: text.deliveries }];
+  if (role === "counter") return [{ href: "/admin/wholesale/bill", label: text.operations }];
   return [];
 }
 

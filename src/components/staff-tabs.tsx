@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, Headphones, Menu, ReceiptText, Search, Truck, UserRound } from "lucide-react";
+import { Boxes, ClipboardList, Files, Headphones, Menu, ReceiptText, Search, Truck, UserRound } from "lucide-react";
 import type { Locale } from "@/lib/locale-types";
 import { staffCopy } from "@/lib/staff/copy";
 import type { CountKey } from "@/lib/staff/types";
@@ -11,6 +11,13 @@ type Tab =
   | { kind: "link"; href: string; label: string; Icon: typeof Menu; active: boolean; count?: CountKey }
   | { kind: "button"; label: string; Icon: typeof Menu; onClick: () => void; dialog: boolean };
 
+/** The counter's three pages. */
+const COUNTER = [
+  { href: "/admin/wholesale/bill", key: "bill", Icon: ReceiptText, count: undefined },
+  { href: "/admin/wholesale/orders", key: "orders", Icon: ClipboardList, count: "wholesale" },
+  { href: "/admin/wholesale/bills", key: "bills", Icon: Files, count: undefined },
+] as const;
+
 /**
  * The phone's bottom bar on staff pages, in place of the shopper's. Every tab keeps its name on
  * screen: the people using it are working fast, often one-handed.
@@ -18,6 +25,7 @@ type Tab =
 export function StaffTabs({
   locale,
   delivery,
+  counter,
   chats,
   products,
   onSearch,
@@ -26,6 +34,8 @@ export function StaffTabs({
   locale: Locale;
   /** A delivery partner's bar: their stops and their account. */
   delivery: boolean;
+  /** Someone who only bills wholesale at the counter. */
+  counter: boolean;
   /** Whether this person answers support chats. */
   chats: boolean;
   /** Whether this person looks after products and stock. */
@@ -46,6 +56,18 @@ export function StaffTabs({
           active: pathname === "/delivery" || pathname.startsWith("/delivery/"),
           count: "deliveries",
         },
+        { kind: "button", label: text.account, Icon: UserRound, onClick: onMore, dialog: true },
+      ]
+    : counter
+    ? [
+        ...COUNTER.map(({ href, key, Icon, count }) => ({
+          kind: "link" as const,
+          href,
+          label: text[key],
+          Icon,
+          active: pathname === href || pathname.startsWith(`${href}/`),
+          count,
+        })),
         { kind: "button", label: text.account, Icon: UserRound, onClick: onMore, dialog: true },
       ]
     : [

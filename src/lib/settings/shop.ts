@@ -8,6 +8,7 @@ import { assertPermission, type Role } from "../auth/permissions";
 import { shared } from "../db/shop-cache";
 import { paiseFromRupees } from "../display";
 import { OWN_PHOTO } from "../catalog/photos";
+import { MODES } from "../wholesale/words";
 
 /**
  * Settings (/super-admin): how the bills, packing slips and quotations look, the shop
@@ -578,6 +579,53 @@ export const SECTIONS = {
         long: true,
         default: "We build websites for local shops and businesses. Get in touch to talk about yours.",
         max: 300,
+      },
+    },
+  },
+  // Agarwal Stores' wholesale (src/lib/wholesale); what may be switched when is in wholesale/switches.ts
+  wholesale: {
+    fields: {
+      mode: {
+        kind: "choice",
+        label: "Wholesale is",
+        hint: "Off hides everything. Testing marks everything TEST, and you clear it afterwards. In use makes real bills.",
+        options: MODES,
+        default: "off",
+      },
+      open: {
+        kind: "check",
+        label: "The wholesale site is open to shops",
+        hint: "Off: shops see “Opening soon”. You and your staff can look around, and bill at the counter, either way.",
+        default: false,
+      },
+      limitPercent: {
+        kind: "number",
+        label: "How low staff can go, in percent under the normal rate",
+        hint: "An item’s own lowest rate counts instead, if you set one. You can give any rate.",
+        default: 10,
+        min: 0,
+        max: 90,
+      },
+      minimum: { kind: "money", label: "Smallest order from the site (₹)", hint: "0 for none.", default: 0, max: 10000000 },
+      phone: {
+        kind: "text",
+        label: "Wholesale phone number",
+        hint: "Shops call and message this one. Left blank, the shop’s own number is used.",
+        default: "",
+        max: 10,
+        pattern: /^([6-9]\d{9})?$/,
+        patternMessage: "Wholesale phone number: 10 digits, like 9876543210.",
+      },
+      prefix: {
+        kind: "text",
+        label: "Letters before bill numbers",
+        hint: "W gives W/26-27/00001, and returns get WR/26-27/00001. Pick letters Tally doesn’t use yet.",
+        default: "W",
+        min: 1,
+        max: 2,
+        upper: true,
+        pattern: /^[A-Z]{1,2}$/,
+        patternMessage: "Letters before bill numbers: one or two capital letters.",
       },
     },
   },

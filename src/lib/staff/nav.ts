@@ -23,8 +23,13 @@ export type StaffNavKey =
   | "approvals"
   | "audit"
   | "pins"
-  | "deliveries";
-export type StaffGroupKey = "today" | "products" | "customers" | "money" | "schools" | "setup" | "delivery";
+  | "deliveries"
+  | "wholesaleBill"
+  | "wholesaleOrders"
+  | "wholesaleItems"
+  | "wholesaleShops"
+  | "wholesaleBills";
+export type StaffGroupKey = "today" | "products" | "customers" | "money" | "schools" | "wholesale" | "setup" | "delivery";
 export type StaffNavItem = {
   key: StaffNavKey;
   href: string;
@@ -88,6 +93,17 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { key: "marketplace", href: "/school", permission: "settings:write" },
     ],
   },
+  // Agarwal Stores' wholesale: its own items, shops, orders and bills (src/lib/wholesale)
+  {
+    key: "wholesale",
+    items: [
+      { key: "wholesaleBill", href: "/admin/wholesale/bill", permission: "wholesale:bill" },
+      { key: "wholesaleOrders", href: "/admin/wholesale/orders", permission: "wholesale:bill", count: "wholesale" },
+      { key: "wholesaleItems", href: "/admin/wholesale/items", permission: "wholesale:manage" },
+      { key: "wholesaleShops", href: "/admin/wholesale/shops", permission: "wholesale:manage" },
+      { key: "wholesaleBills", href: "/admin/wholesale/bills", permission: "wholesale:bill" },
+    ],
+  },
   {
     key: "setup",
     folded: true,
@@ -114,9 +130,9 @@ export const STAFF_NAV: StaffNavGroup[] = [
   },
 ];
 
-/** The groups this person can use, each holding only the pages they're allowed to open. */
-export function navFor(roles: readonly Role[]): StaffNavGroup[] {
-  return STAFF_NAV.map((group) => ({
+/** The groups this person can use, each holding only the pages they're allowed to open. Wholesale isn't shown while it is switched off. */
+export function navFor(roles: readonly Role[], wholesale = true): StaffNavGroup[] {
+  return STAFF_NAV.filter((group) => wholesale || group.key !== "wholesale").map((group) => ({
     ...group,
     items: group.items.filter((item) => hasPermission(roles, item.permission)),
   })).filter((group) => group.items.length > 0);
