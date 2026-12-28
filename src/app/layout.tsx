@@ -21,6 +21,7 @@ import { currentUser } from "@/lib/auth/session";
 import { staffHome, staffRoleOf } from "@/lib/auth/permissions";
 import { cartFor } from "@/lib/commerce/service";
 import { BasketProvider } from "@/components/basket";
+import { FreshOnReturn } from "@/components/fresh-on-return";
 import { KeyboardAware } from "@/components/keyboard-aware";
 import { ServiceWorker } from "@/components/service-worker";
 import { pushPublicKey } from "@/lib/push/service";
@@ -148,6 +149,7 @@ export default async function RootLayout({
           Skip to content
         </a>
         <KeyboardAware />
+        <FreshOnReturn />
         {!onTally && !onWholesale && <ServiceWorker account={user && pushPublicKey() ? user.id : null} signedOut={!user} />}
         <BasketProvider
           at={basketAt}

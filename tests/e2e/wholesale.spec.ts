@@ -55,6 +55,10 @@ const phone = async (browser: Browser) => (await browser.newContext({ ...devices
 /** Opens a staff page and waits for all of it: while it streams in, a part is there twice for a moment, once hidden. */
 async function openStaff(page: Page, path: string) {
   await page.goto(`${SHOP}${path}`);
+  await allThere(page);
+}
+async function allThere(page: Page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect(page.locator("div[hidden][id^='S:']")).toHaveCount(0);
 }
 /** Asked by the page itself, with its own login: only the browser knows where agarwal.test is. */
@@ -70,6 +74,7 @@ test("switched off, nobody sees it; the owner switches testing on and bills a wa
   await signIn(page, SHOP, OWNER);
   await openStaff(page, "/admin/wholesale/bill");
   await expect(page).toHaveURL(/\/super-admin#wholesale$/);
+  await allThere(page);
   await expect(page.getByRole("link", { name: "New bill", exact: true }).and(page.locator("nav a"))).toHaveCount(0);
   const visitor = await phone(browser);
   await visitor.goto(WHOLESALE);
