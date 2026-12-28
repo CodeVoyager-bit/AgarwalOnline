@@ -110,7 +110,7 @@ export default async function WholesaleItemsPage({ searchParams }: { searchParam
                   <Link href={`/admin/wholesale/items/${item.id}`}>
                     <strong>{item.name}</strong>
                   </Link>
-                  <small>
+                  <small className="wa-sub">
                     {unitWords(item.unit, item.unitNote)}
                     {item.shortCode ? ` · ${item.shortCode}` : ""}
                     {!item.available ? " · not available now" : ""}
@@ -127,7 +127,7 @@ export default async function WholesaleItemsPage({ searchParams }: { searchParam
               item.slabs.length ? (
                 <>
                   {formatPrice(item.slabs[0].pricePaise)}
-                  <small>
+                  <small className="wa-sub">
                     {item.slabs.slice(1).map((slab) => `${slab.minQuantity}+ at ${formatPrice(slab.pricePaise)}`).join(", ") || packingWords(item)}
                   </small>
                 </>

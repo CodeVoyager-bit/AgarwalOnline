@@ -10,6 +10,7 @@ import type { Item } from "@/lib/wholesale/items";
 import type { Answer, Order } from "@/lib/wholesale/orders";
 import { rateFor, slabsText } from "@/lib/wholesale/rates";
 import { countWords, unitWords, UNITS, type Unit } from "@/lib/wholesale/words";
+import { newId } from "@/lib/new-id";
 import { Picker } from "./picker";
 
 type Row = { key: string; itemId?: string; name: string; unit: Unit; quantity: string; rate: string };
@@ -32,11 +33,11 @@ function ItemFinder({ items, label, add }: { items: Item[]; label: string; add: 
           key: item.id,
           label: item.name,
           detail: [unitWords(item.unit, item.unitNote), item.slabs.length ? `₹${slabsText(item.slabs)}` : "no rate yet"].join(" · "),
-          pick: () => add({ key: crypto.randomUUID(), itemId: item.id, name: item.name, unit: item.unit, quantity: String(item.slabs[0]?.minQuantity ?? item.step), rate: "" }, item),
+          pick: () => add({ key: newId(), itemId: item.id, name: item.name, unit: item.unit, quantity: String(item.slabs[0]?.minQuantity ?? item.step), rate: "" }, item),
         })),
         ...(/^\d+$/.test(text.trim())
           ? []
-          : [{ key: "hand", label: `Type in “${text.trim()}”`, detail: "for something that isn’t in the list", pick: () => add({ key: crypto.randomUUID(), name: text.trim(), unit: "piece", quantity: "1", rate: "" }) }]),
+          : [{ key: "hand", label: `Type in “${text.trim()}”`, detail: "for something that isn’t in the list", pick: () => add({ key: newId(), name: text.trim(), unit: "piece", quantity: "1", rate: "" }) }]),
       ]}
     />
   );
@@ -229,7 +230,7 @@ export function NewOrder({ shops, items, shopId }: { shops: CounterShop[]; items
     if (!rows.length) return setError("Add at least one item.");
     const bad = rows.find((row) => !wholeOf(row.quantity));
     if (bad) return setError(`${bad.name}: enter how many.`);
-    requestId.current ??= crypto.randomUUID();
+    requestId.current ??= newId();
     start(async () => {
       const result = await addOrderAction({
         requestId: requestId.current,

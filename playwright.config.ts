@@ -6,9 +6,11 @@ const PORT = process.env.E2E_PORT ?? "3002";
 const ORIGIN = `http://${process.env.E2E_HOST ?? "127.0.0.1"}:${PORT}`;
 // for a spec that checks a full address
 process.env.E2E_ORIGIN = ORIGIN;
+// E2E_DB=ags_test_e2e_2: a database of its own, for a run beside another session's (layout, wholesale and shared-login specs)
+process.env.E2E_MONGODB_URI = `mongodb://127.0.0.1:27028/${process.env.E2E_DB ?? "ags_test_e2e"}?replicaSet=ags-local`;
 const appEnv = {
   NEXT_TEST_BUILD: "true",
-  MONGODB_URI: "mongodb://127.0.0.1:27028/ags_test_e2e?replicaSet=ags-local",
+  MONGODB_URI: process.env.E2E_MONGODB_URI,
   APP_ORIGIN: ORIGIN,
   AUTH_SECRET: "e2e-local-only-secret-repeated-000000000",
   MOCK_OTP: "true",

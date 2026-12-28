@@ -21,9 +21,10 @@ import { Family, SchoolKit } from "../../src/lib/family/models";
 import { OrderFeedback } from "../../src/lib/feedback/models";
 import { TallyRow } from "../../src/lib/tally/models";
 import { showDay } from "../../src/lib/tally/sheets";
+import { siteOrigin } from "../../src/lib/sites";
 import { tallyOrigin } from "../../src/lib/tally/site";
 
-const uri = "mongodb://127.0.0.1:27028/ags_test_e2e?replicaSet=ags-local";
+const uri = process.env.E2E_MONGODB_URI!;
 const out = process.env.SHOT_DIR;
 const PASSWORD = "Local-test-password-123";
 const EMAILS = {
@@ -31,10 +32,13 @@ const EMAILS = {
   delivery: "delivery@demo.ags.test",
   owner: "super-admin@demo.ags.test",
 };
-/** "tally" is the owner signed in on the Tally address. */
-type Who = keyof typeof EMAILS | "guest" | "tally";
+/** "tally" is the owner signed in on the Tally address; "wholesaler" is the customer on the wholesale one, where they buy for a shop. */
+type Who = keyof typeof EMAILS | "guest" | "tally" | "wholesaler";
 /** src/app/tally is served at tally.localhost, without the /tally in front. */
 const TALLY = tallyOrigin(process.env.E2E_ORIGIN ?? "http://127.0.0.1:3002");
+
+/** src/app/wholesale is served at wholesaler.localhost, in the same way. */
+const WHOLESALE = siteOrigin("wholesaler", process.env.E2E_ORIGIN ?? "http://127.0.0.1:3002");
 
 /** Views of one page that lay out differently enough to check on their own: a name, and its address. */
 const VIEWS: Record<string, string> = {
@@ -55,6 +59,11 @@ const VIEWS: Record<string, string> = {
   "/tally/sheets/counter": `${TALLY}/sheets/counter`,
   "/tally/sheets/counter/setup": `${TALLY}/sheets/counter/setup`,
   "/tally/sheets/bank/sent": `${TALLY}/sheets/bank?show=sent`,
+  // the wholesale address before signing in, its own sign-in, and a bill being made for a shop with a khata
+  "/wholesale/guest": `${WHOLESALE}/`,
+  "/wholesale/login/guest": `${WHOLESALE}/login`,
+  "/admin/wholesale/bill/shop": "",
+  "/super-admin/wholesale": "/super-admin#wholesale",
 };
 // ONLY=/catalog,/catalog/shelf checks just those: a quick look while working on a page
 const only = process.env.ONLY?.split(",");
@@ -69,6 +78,7 @@ const routes = [
 
 function whoFor(route: string): Who {
   if (route.startsWith("/tally")) return route.endsWith("/guest") ? "guest" : "tally";
+  if (route.startsWith("/wholesale")) return /guest$|invite|join/.test(route) ? "guest" : "wholesaler";
   if (route.startsWith("/admin") || route.startsWith("/super-admin")) return "owner";
   if (route.startsWith("/delivery")) return "delivery";
   // the demo customer represents the seeded school
@@ -77,12 +87,9 @@ function whoFor(route: string): Who {
 }
 
 const samples: Record<string, string> = {};
-
-test.beforeAll(async () => {
-  await mongoose.connect(uri);
-  await mongoose.connection.dropDatabase();
-  // the fictional demo catalog: 41 products, 8 orders, promotions, staff
-  execFileSync("npx", ["tsx", "scripts/seed.ts", "--demo-accounts"], {
+/** One of our own scripts on the test database, never the one in .env. */
+const script = (...args: string[]) =>
+  execFileSync("npx", ["tsx", ...args], {
     env: {
       ...process.env,
       MONGODB_URI: uri,
@@ -91,10 +98,16 @@ test.beforeAll(async () => {
       SEED_DEMO: "true",
       NODE_ENV: "test",
     },
-    stdio: "ignore",
+    encoding: "utf8",
     // on Windows npx is a .cmd script, which Node only starts through a shell (else: spawnSync npx ENOENT)
     shell: process.platform === "win32",
   });
+
+test.beforeAll(async () => {
+  await mongoose.connect(uri);
+  await mongoose.connection.dropDatabase();
+  // the fictional demo catalog: 41 products, 8 orders, promotions, staff
+  script("scripts/seed.ts", "--demo-accounts");
   const passwordHash = await bcrypt.hash(PASSWORD, 12);
   // the seed hands its demo orders to whichever user it finds first; give them to the plain customer
   const customer = await User.findOneAndUpdate(
@@ -288,6 +301,11 @@ test.beforeAll(async () => {
   samples["/tally/sheets/[id]"] = "/tally/sheets/bank";
   samples["/tally/sheets/[id]/setup"] = "/tally/sheets/bank/setup";
   samples["/tally/bills/[id]"] = `/tally/bills/${(await Order.findOne({ idempotencyKey: "layout-tally-3" }))!._id}`;
+  const { order: billFor, ...wholesale } = JSON.parse(
+    script("tests/e2e/wholesale-samples.ts", String(owner._id), String(customer!._id), customer!.phone!).split("SAMPLES ")[1].split("\n")[0],
+  ) as Record<string, string>;
+  VIEWS["/admin/wholesale/bill/shop"] = billFor;
+  Object.assign(samples, wholesale);
   samples["/super-admin/schools/[id]"] = `/super-admin/schools/${school._id}`;
   // an audit entry with a long product name, a price change and an order number, on its own page
   const pack = (await ProductVariant.findOne({ productId: product._id }))!;
@@ -359,13 +377,13 @@ function listen(page: Page) {
 async function signedIn(browser: Browser, who: Who, use: TestInfo["project"]["use"]): Promise<Page> {
   const { baseURL, viewport, isMobile, hasTouch, userAgent, deviceScaleFactor } = use;
   const page = await (
-    await browser.newContext({ baseURL: who === "tally" ? TALLY : baseURL, viewport, isMobile, hasTouch, userAgent, deviceScaleFactor })
+    await browser.newContext({ baseURL: who === "tally" ? TALLY : who === "wholesaler" ? WHOLESALE : baseURL, viewport, isMobile, hasTouch, userAgent, deviceScaleFactor })
   ).newPage();
   if (out) listen(page);
   if (who === "guest") return page;
   await page.goto("/login");
   await page.getByRole("button", { name: "Email", exact: true }).click();
-  await page.getByLabel("Email address").fill(EMAILS[who === "tally" ? "owner" : who]);
+  await page.getByLabel("Email address").fill(EMAILS[who === "tally" ? "owner" : who === "wholesaler" ? "customer" : who]);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in with email" }).click();
   await page.waitForURL((url) => url.pathname !== "/login", { timeout: 30_000 });
@@ -487,8 +505,9 @@ test("every page holds its layout", async ({ browser }, info) => {
   const links = new Map<string, { who: Who; from: string }>();
   for (const route of routes) {
     const inside = route.includes("[") ? samples[route] : route;
-    // a Tally page's address has no /tally in front
-    const path = VIEWS[route] ?? (route.startsWith("/tally") ? inside?.replace("/tally", "") || "/" : inside);
+    // a Tally page's address has no /tally in front, nor a wholesale page's /wholesale
+    const clean = inside?.replace(/^\/(tally|wholesale)(?=\/|$)/, "") || "/";
+    const path = VIEWS[route] ?? (route.startsWith("/wholesale") ? `${WHOLESALE}${clean}` : route.startsWith("/tally") ? clean : inside);
     if (!path) {
       report[route] = ["dynamic segment without a sample: add one in layout.spec.ts"];
       continue;

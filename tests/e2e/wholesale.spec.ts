@@ -2,7 +2,7 @@ import { test, expect, devices, type Browser, type Page } from "@playwright/test
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { User } from "../../src/lib/db/models";
-import { SystemSetting } from "../../src/lib/commerce/models";
+import { Sequence, SystemSetting } from "../../src/lib/commerce/models";
 import { siteOrigin } from "../../src/lib/sites";
 import { WholesaleBill, WholesaleInvite, WholesaleItem, WholesaleKhata, WholesaleOrder, WholesaleShop, WholesaleShopRate } from "../../src/lib/wholesale/models";
 
@@ -14,7 +14,7 @@ import { WholesaleBill, WholesaleInvite, WholesaleItem, WholesaleKhata, Wholesal
 const SHOP = process.env.E2E_ORIGIN!;
 test.skip(!process.env.E2E_HOST, "needs E2E_HOST=agarwal.test: names under localhost can't share a login");
 const WHOLESALE = siteOrigin("wholesaler", SHOP);
-const uri = "mongodb://127.0.0.1:27028/ags_test_e2e?replicaSet=ags-local";
+const uri = process.env.E2E_MONGODB_URI!;
 const PASSWORD = "Local-test-password-123";
 const CODE = "246810";
 const OWNER = { phone: "9000000051", email: "wholesale-owner@e2e.test", name: "Olive Owner", roles: ["super-admin"] };
@@ -29,6 +29,7 @@ async function clean() {
   await User.deleteMany({ phone: { $in: [OWNER.phone, COUNTER.phone, RETAIL.phone, ...PHONES] } });
   for (const model of RECORDS) await (model as mongoose.Model<unknown>).deleteMany({});
   await SystemSetting.deleteOne({ key: "shop-wholesale" });
+  await Sequence.deleteMany({ key: /^wholesale/ });
   await freshLimits();
 }
 test.beforeAll(async () => {
@@ -41,7 +42,6 @@ test.afterAll(async () => {
   await clean();
   await mongoose.disconnect();
 });
-test.describe.configure({ mode: "serial" });
 
 async function signIn(page: Page, site: string, person: { email: string }) {
   await page.goto(`${site}/login`);
@@ -52,7 +52,10 @@ async function signIn(page: Page, site: string, person: { email: string }) {
   await page.waitForURL((url) => url.pathname !== "/login");
 }
 const phone = async (browser: Browser) => (await browser.newContext({ ...devices["Pixel 7"] })).newPage();
-const itemsInDb = () =>
+/** Asked by the page itself, with its own login: only the browser knows where agarwal.test is. */
+const ask = (page: Page, path: string) => page.evaluate(async (url) => { const answer = await fetch(url); return { status: answer.status, text: await answer.text() }; }, path);
+const itemsInDb = async () =>
+  (await WholesaleItem.countDocuments()) ||
   WholesaleItem.create([
     { name: "Reynolds 045 pens", unit: "dozen", step: 1, mrpPaise: 12000, slabs: [{ minQuantity: 1, pricePaise: 10000 }, { minQuantity: 10, pricePaise: 9500 }], gstRatePercent: 18, hsnCode: "9608", category: "Pens" },
     { name: "Classmate notebook 172 pages", unit: "piece", step: 6, mrpPaise: 6000, slabs: [{ minQuantity: 12, pricePaise: 4800 }], gstRatePercent: 0, hsnCode: "4820", category: "Notebooks" },
@@ -70,7 +73,7 @@ test("switched off, nobody sees it; the owner switches testing on and bills a wa
   const section = page.locator("#wholesale");
   await section.getByLabel("Wholesale is").selectOption("testing");
   await section.getByRole("button", { name: "Save wholesale" }).click();
-  await expect(section.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(section.getByText("Wholesale settings saved.")).toBeVisible();
   await itemsInDb();
   await page.goto(`${SHOP}/admin/wholesale/bill`);
   await page.getByRole("combobox", { name: "Items" }).fill("reyn");
@@ -86,8 +89,7 @@ test("switched off, nobody sees it; the owner switches testing on and bills a wa
   await expect(page.getByRole("heading", { name: "TEST/00001 is saved" })).toBeVisible();
   // the paper itself, as it prints
   const bill = (await WholesaleBill.findOne({ number: "TEST/00001" }))!;
-  const paper = await page.request.get(`${SHOP}/api/wholesale/bills/${bill._id}`);
-  expect(await paper.text()).toContain("Test · not a bill");
+  expect((await ask(page, `/api/wholesale/bills/${bill._id}`)).text).toContain("Test · not a bill");
   // the shops' site stays shut while testing
   await visitor.goto(WHOLESALE);
   await expect(visitor.getByRole("heading", { name: "We are opening soon" })).toBeVisible();
@@ -98,7 +100,7 @@ test("an invited shop registers on its phone, orders, and sees its bill and khat
   test.setTimeout(6 * 60_000);
   await mode({ mode: "live", open: true, limitPercent: 10 });
   await freshLimits();
-  if (!(await WholesaleItem.countDocuments())) await itemsInDb();
+  await itemsInDb();
   await signIn(page, SHOP, OWNER);
   await page.goto(`${SHOP}/admin/wholesale/shops/invite`);
   await page.getByLabel(/^Shop’s name or a note/).fill("Pen shop, Roha");
@@ -167,7 +169,8 @@ test("an invited shop registers on its phone, orders, and sees its bill and khat
   await WholesaleShop.updateOne({ name: "Sai Stationery" }, { creditLimitPaise: 500000, creditDays: 15 });
   await page.goto(`${SHOP}/admin/wholesale/bill?order=${order._id}`);
   await expect(page.getByRole("heading", { name: "Sai Stationery" })).toBeVisible();
-  await page.getByLabel("GST rate of Blue chart paper").selectOption("12");
+  await expect(page.getByText("udhaar left ₹5,000")).toBeVisible();
+  await page.getByLabel("GST rate of Blue chart paper").selectOption("5");
   await page.getByRole("radio", { name: "Udhaar" }).check();
   await page.getByRole("button", { name: /^Save bill · ₹1,110/ }).click();
   await expect(page.getByRole("heading", { name: /^W\/\d\d-\d\d\/00001 is saved$/ })).toBeVisible();
@@ -179,9 +182,10 @@ test("an invited shop registers on its phone, orders, and sees its bill and khat
   const billId = shop.url().split("/").pop();
   // another customer's phone, and a signed-out one, are told there is no such bill
   const stranger = await phone(browser);
-  expect((await stranger.request.get(`${WHOLESALE}/api/wholesale/bills/${billId}`)).status()).toBe(401);
+  await stranger.goto(WHOLESALE);
+  expect((await ask(stranger, `/api/wholesale/bills/${billId}`)).status).toBe(401);
   await signIn(stranger, SHOP, RETAIL);
-  expect((await stranger.request.get(`${WHOLESALE}/api/wholesale/bills/${billId}`)).status()).toBe(404);
+  expect((await ask(stranger, `/api/wholesale/bills/${billId}`)).status).toBe(404);
   await stranger.goto(`${WHOLESALE}/items`);
   await expect(stranger).toHaveURL(`${WHOLESALE}/`);
 });
@@ -189,6 +193,7 @@ test("an invited shop registers on its phone, orders, and sees its bill and khat
 test("a shop asks without an invitation, and waits for the owner", async ({ page, browser }) => {
   await mode({ mode: "live", open: true, limitPercent: 10 });
   await freshLimits();
+  await itemsInDb();
   const shop = await phone(browser);
   await shop.goto(WHOLESALE);
   await shop.getByRole("link", { name: "Ask for an account" }).click();
@@ -213,7 +218,7 @@ test("a shop asks without an invitation, and waits for the owner", async ({ page
   const { _id } = (await WholesaleShop.findOne({ name: "Om General Stores" }))!;
   await page.goto(`${SHOP}/admin/wholesale/shops/${_id}`);
   await page.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(page.getByText("Om General Stores is approved.")).toBeVisible();
+  await expect(page.getByText("Approved", { exact: true })).toBeVisible();
   await shop.goto(`${WHOLESALE}/items`);
   await expect(shop.getByRole("button", { name: /^Add 1 dozen of Reynolds/ })).toBeVisible();
 });
@@ -223,7 +228,7 @@ test("the counter opens wholesale only, and an invitation for a number is no use
   await freshLimits();
   await signIn(page, SHOP, COUNTER);
   await expect(page).toHaveURL(`${SHOP}/admin/wholesale/bill`);
-  for (const path of ["/admin/orders", "/admin/customers", "/admin/wholesale/shops", "/admin/wholesale/items", "/super-admin"]) {
+  for (const path of ["/admin", "/admin/customers", "/admin/wholesale/shops", "/admin/wholesale/items", "/super-admin"]) {
     await page.goto(`${SHOP}${path}`);
     await expect(page, path).toHaveURL(/\/forbidden$/);
   }

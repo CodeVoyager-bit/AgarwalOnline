@@ -37,7 +37,7 @@ export function ItemForm({ item, owner, categories }: { item?: Item; owner: bool
             <span>
               Of <small>if it helps</small>
             </span>
-            <input name="unitNote" defaultValue={item?.unitNote} maxLength={40} placeholder="of 10" autoComplete="off" />
+            <input name="unitNote" defaultValue={item?.unitNote} maxLength={40} placeholder="10 pens" autoComplete="off" />
           </label>
         </div>
         <label>

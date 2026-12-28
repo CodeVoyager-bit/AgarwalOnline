@@ -8,6 +8,7 @@ import { GST_RATES } from "@/lib/tax/gst";
 import { findIn, newDraft, PAY_CHOICES, readDraft, type CounterData, type CounterDraft, type CounterLine, type CounterShop, type CounterTerms, type SavedBill } from "@/lib/wholesale/counter";
 import { slabsText } from "@/lib/wholesale/rates";
 import { countWords, EWAY_PAISE, PAY_WAYS, SHOP_STATE_LABELS, unitWords, UNITS } from "@/lib/wholesale/words";
+import { newId } from "@/lib/new-id";
 import { ItemPhoto } from "./parts";
 import { Picker } from "./picker";
 import { PrintBill } from "./print-bill";
@@ -87,7 +88,11 @@ function CounterPage({ data, start }: { data: CounterData; start: Partial<Counte
     const stop = new AbortController();
     fetch(`/api/wholesale/shops/${shopId}`, { signal: stop.signal })
       .then((response) => (response.ok ? (response.json() as Promise<CounterTerms>) : Promise.reject(Error("terms"))))
-      .then(setTerms)
+      .then((loadedTerms) => {
+        setTerms(loadedTerms);
+        // "Wait a moment: the shop's own rates are still loading" is over
+        setError("");
+      })
       .catch(() => !stop.signal.aborted && setTerms("failed"));
     return () => stop.abort();
   }, [shopId, round]);
@@ -168,7 +173,7 @@ function CounterPage({ data, start }: { data: CounterData; start: Partial<Counte
   };
   const addItem = (line: Omit<CounterLine, "key" | "quantity" | "rate" | "gst" | "keep">, quantity: string) => {
     const there = line.itemId ? draft.lines.find((row) => row.itemId === line.itemId) : undefined;
-    const key = there?.key ?? crypto.randomUUID();
+    const key = there?.key ?? newId();
     if (!there) change({ lines: [...draft.lines, { ...line, key, quantity, rate: null, gst: "", keep: false }] });
     else change({});
     toFocus.current = key;

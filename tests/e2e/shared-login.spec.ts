@@ -13,7 +13,7 @@ test.skip(!process.env.E2E_HOST, "needs E2E_HOST=agarwal.test: names under local
 const WHOLESALE = siteOrigin("wholesaler", SHOP);
 const TALLY = siteOrigin("tally", SHOP);
 
-const uri = "mongodb://127.0.0.1:27028/ags_test_e2e?replicaSet=ags-local";
+const uri = process.env.E2E_MONGODB_URI!;
 const ASHA = { phone: "9000000037", email: "shared-login-asha@e2e.test", name: "Asha Shares" };
 const BINA = { phone: "9000000038", email: "shared-login-bina@e2e.test", name: "Bina Shares" };
 const phones = [ASHA.phone, BINA.phone];

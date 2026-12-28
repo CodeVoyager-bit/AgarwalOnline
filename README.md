@@ -49,6 +49,19 @@ All seeded brands, products, people, addresses, orders and analytics are fiction
 - Names in Tally brings over Tally's own ledgers and stock items, so a name it would refuse is caught first.
 - An owner lets anyone in by mobile number under Staff & roles → Tally access, whatever their role (`src/lib/tally/access.ts`). Owners always can.
 
+**Wholesale: the counter** (`/admin/wholesale`, a menu group of its own once an owner switches it on in Settings → Wholesale)
+
+- Bill a shop at its own rates, or a walk-in, with cash, UPI, bank, udhaar or a mix. Bills print on A4, A5 or a roll and are numbered `W/26-27/00001`.
+- Answer the shops' orders line by line (have it, only some, don't have it), then bill them. Staff never see stock counts, because there are none.
+- Keep items and rates, shops and their khata, and invitations. Items are wholesale's own: nothing here touches the shop's products, stock, orders or sales (`src/lib/wholesale` is the only way to these records, and a test keeps it so).
+- The "Counter" staff type opens only New bill, orders and the day's bills.
+- Testing marks everything TEST, and one button clears it afterwards.
+
+**Wholesale: the shops** (`wholesaler.<domain>`, locally `http://wholesaler.localhost:3000`)
+
+- A shop registers with an invitation (for one mobile number, or a link that one person can use) or asks for an account; its number is checked once, by a code. The same login works on every address.
+- It sees its own rates, sends a list (from the items, in words or as a photo), says OK to what we can send, and sees its bills and khata.
+
 **Delivery partners**
 
 - See only their assigned orders.

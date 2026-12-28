@@ -209,13 +209,28 @@
 .wa-more > summary::before, .wa-buyer > summary::before { content: "+"; width: 1.2em; color: var(--brand); font-weight: 700; }
 .wa-more[open] > summary::before, .wa-buyer[open] > summary::before { content: "−"; }
 .wa-more > form { margin-top: 8px; }
+.wa-more > .wa-row + .wa-row { margin-top: 14px; }
+.wa-side .panel > form + a { margin-top: 12px; }
 .wa-details { border-top: 1px solid var(--line); }
 .wa-danger { border-color: var(--danger); }
 .wa-danger form { max-width: 460px; }
 .wa-danger form + form { margin-top: 16px; }
 .wa-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.page-container > .wa-inline { display: flex; margin-bottom: 16px; }
+.wa-inline p { margin: 0; }
+/* the second line of a table's cell */
+.wa-sub { display: block; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
 
 /* plain lists of lines: what is on a bill, invitations, people, rates */
+/* boxes outside a .form-stack: drawn like the ones inside it. Weak on purpose, so a part's own size and border win */
+:where(.wa-counter, .wa-answer, .ws-main, .page-container) :where(.wa-bill-boxes, .wa-sums, .wa-parts, .wa-note, .wa-walkin, .wa-buyer, .wa-answer-row, .wa-copy, .ws-write-one, .ws-checkout) :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select, textarea) {
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+}
+:where(.wa-counter, .wa-answer, .ws-main) :where(input:not([type="checkbox"], [type="radio"]), select, textarea):focus-visible { border-color: var(--accent); box-shadow: var(--ring); }
 .wa-lines { margin: 0; padding: 0; list-style: none; }
 .wa-lines > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .wa-lines > li > span:first-child { flex: 1 1 60%; min-width: 0; overflow-wrap: anywhere; }
@@ -237,7 +252,8 @@
 .wa-copy { display: grid; gap: 12px; }
 .wa-find { display: grid; gap: 6px; max-width: 460px; font-weight: 600; }
 .wa-copy-group { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
-.wa-copy-group > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 14px; cursor: pointer; }
+/* details.… outranks the plain "show more" summary rule, which would take the side padding away */
+details.wa-copy-group:not(.panel) > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 14px; cursor: pointer; }
 .wa-copy-group > summary span { color: var(--muted); font-size: 0.875rem; }
 .wa-copy-group > .checkbox-label { min-height: 44px; padding: 0 14px; border-top: 1px solid var(--line); background: var(--canvas); font-weight: 600; }
 .wa-copy-group ul { margin: 0; padding: 0 14px; list-style: none; }
@@ -246,6 +262,8 @@
 .wa-copy-group .checkbox-label { min-height: 36px; }
 .wa-bar { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 2; display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.14); }
 .wa-bar fieldset { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; padding: 0; border: 0; }
+.wa-bar .checkbox-label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.wa-bar .checkbox-label input[type="radio"] { flex: none; margin: 0; }
 .wa-bar fieldset input:not([type="radio"]) { width: 64px; min-height: 36px; text-align: center; }
 .wa-bar p { margin: 0; }
 
@@ -254,7 +272,7 @@
 .wa-picker > label { display: block; margin-bottom: 6px; font-size: 0.9375rem; font-weight: 600; }
 .wa-picker-box { position: relative; display: block; }
 .wa-picker-box svg { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-.wa-picker-box input { width: 100%; min-height: 48px; padding-left: 42px; font-size: 1rem; }
+.wa-picker-box input { width: 100%; min-height: 48px; padding: 10px 14px 10px 42px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface); color: var(--ink); font-size: 1rem; }
 .wa-picker ul { position: absolute; top: 100%; right: 0; left: 0; z-index: 5; max-height: min(60vh, 420px); margin: 4px 0 0; padding: 4px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); list-style: none; }
 .wa-picker ul[hidden] { display: none; }
 .wa-picker li { display: grid; align-content: center; min-height: 48px; padding: 6px 10px; border-radius: var(--r); cursor: pointer; overflow-wrap: anywhere; }
@@ -266,7 +284,7 @@
 .wa-counter { display: grid; gap: 12px; }
 .wa-counter > * { min-width: 0; margin: 0; }
 .wa-counter-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
-.wa-counter-main { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.wa-counter-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }
 .wa-counter-grid .panel { margin: 0; padding: 16px; }
 .wa-who-shop { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 12px; }
 .wa-who-shop > div { flex: 1 1 180px; min-width: 0; }
@@ -278,7 +296,7 @@
 .wa-buyer { margin-top: 8px; }
 .wa-buyer > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
 .wa-buyer label { display: grid; gap: 4px; font-size: 0.875rem; font-weight: 600; }
-.wa-goods { display: grid; gap: 12px; }
+.wa-goods { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; container-type: inline-size; }
 .wa-goods > p { margin: 0; }
 .wa-bill-lines { margin: 0; padding: 0; list-style: none; }
 .wa-bill-lines > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -317,7 +335,9 @@
 .wa-parts input { min-width: 0; font-size: 1rem; }
 .wa-parts p { grid-column: 1 / -1; margin: 0; }
 .wa-note input { width: 100%; font-size: 1rem; }
-.wa-save { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2; }
+.wa-save { z-index: 2; }
+/* it follows the page only once there is a bill to save: faded, it would show what is behind it */
+.wa-save:has(button:enabled) { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); }
 .wa-save button { width: 100%; min-height: 52px; font-size: 1.0625rem; }
 .wa-aside { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .wa-counter .link-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -359,7 +379,14 @@
   .wa-counter-grid { grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
   .wa-counter-grid .panel { padding: 20px; }
   .wa-counter-side { position: sticky; top: 16px; }
-  .wa-bill-lines > li:has(> .wa-photo) { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  .wa-save:has(button:enabled) { position: static; }
+}
+/* a bill's line fits in one row only where its own column is wide enough: beside the staff menu and the total it often isn't */
+@container (min-width: 700px) {
+  .wa-bill-lines > li:has(> .wa-photo) { grid-template-columns: auto minmax(180px, 1fr) auto; align-items: center; }
   .wa-bill-lines > li:has(> .wa-photo) > .wa-bill-boxes { grid-column: auto; flex-wrap: nowrap; }
-  .wa-save { position: static; }
+}
+/* above the phone's tab bar while it is there (it slides away as you type or scroll down) */
+@media (max-width: 760px) {
+  html:not([data-tabs-away]) :is(.wa-save:has(button:enabled), .wa-bar) { bottom: calc(var(--bottom-nav-h) + 8px + env(safe-area-inset-bottom)); }
 }

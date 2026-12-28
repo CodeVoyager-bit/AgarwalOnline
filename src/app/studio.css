@@ -119,7 +119,7 @@
 
   /* ---------- the first number tile is a blue card ---------- */
   & :is(.governance-stats, .analytics-cards) > :first-child { background: var(--orange-card); }
-  & :is(.governance-stats, .analytics-cards) > :first-child :is(span, strong, small) { color: var(--paper); }
+  & :is(.governance-stats, .analytics-cards) > :first-child :is(span, strong, small, em) { color: var(--paper); }
 
   /* ---------- the staff menu is a white card; the current item is a black pill ---------- */
   @media (min-width: 901px) {

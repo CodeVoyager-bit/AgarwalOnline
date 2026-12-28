@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import type { Unit } from "@/lib/wholesale/words";
+import { newId } from "@/lib/new-id";
 
 /**
  * The order a shop is putting together. It stays on the phone it is typed on until it is sent, so it survives a
@@ -55,7 +56,7 @@ export function DraftProvider({ shopId, children }: { shopId: string | null; chi
     (next: (draft: Draft) => Draft) => {
       if (!shopId) return;
       const made = next(parse(localStorage.getItem(key)));
-      localStorage.setItem(key, JSON.stringify({ ...made, requestId: made.requestId ?? crypto.randomUUID() }));
+      localStorage.setItem(key, JSON.stringify({ ...made, requestId: made.requestId ?? newId() }));
       window.dispatchEvent(new Event(CHANGED));
     },
     [key, shopId],

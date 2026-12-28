@@ -177,7 +177,7 @@ export default async function WholesaleBillsPage({ searchParams }: { searchParam
           { header: "Total", numeric: true, text: (bill) => (bill.kind === "bill" ? 1 : -1) * (bill.totalPaise / 100), cell: (bill) => `${bill.kind === "return" ? "− " : ""}${formatPrice(bill.totalPaise)}` },
           { header: "Paid", phone: "hide", text: (bill) => paidSum(bill.paid) / 100, cell: (bill) => paymentWords(bill) },
           { header: "Udhaar", phone: "hide", numeric: true, text: (bill) => bill.udhaarPaise / 100, cell: (bill) => (bill.udhaarPaise ? formatPrice(bill.udhaarPaise) : "–") },
-          { header: "When", text: (bill) => formatIst(bill.createdAt), cell: (bill) => <>{formatIst(bill.createdAt, TIME)}<small>{bill.byName}</small></> },
+          { header: "When", text: (bill) => formatIst(bill.createdAt), cell: (bill) => <>{formatIst(bill.createdAt, TIME)}<small className="wa-sub">{bill.byName}</small></> },
           {
             header: "State",
             text: stateOf,
@@ -212,7 +212,7 @@ export default async function WholesaleBillsPage({ searchParams }: { searchParam
                 cell: ({ line }) => (
                   <>
                     <strong>{line.name}</strong>
-                    <small>{countWords(line.quantity, line.unit)}</small>
+                    <small className="wa-sub">{countWords(line.quantity, line.unit)}</small>
                   </>
                 ),
               },

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import { connectDB } from "../src/lib/db/connect";
 import { AuditLog, User } from "../src/lib/db/models";
@@ -14,7 +14,11 @@ import { decideShop, saveShop, saveShopRate, saveTerms, shopById, shopList, shop
 import { askForShop, inviteByCode, makeInvite, takeInvitation } from "../src/lib/wholesale/invites";
 import { clearTestData, keepItems } from "../src/lib/wholesale/clear";
 import { testCounts } from "../src/lib/wholesale/switches";
+import { absorbGoogleAccount } from "../src/lib/auth/merge";
+import { deleteAccount, deleteBlocker } from "../src/lib/profile/delete-account";
+import { auditRecords, auditSearch } from "../src/lib/audit-records";
 
+vi.mock("server-only", () => ({}));
 const uri = process.env.TEST_MONGODB_URI;
 const uuid = () => crypto.randomUUID();
 describe.skipIf(!uri)("Wholesale, against a database", () => {
@@ -286,6 +290,56 @@ describe.skipIf(!uri)("Wholesale, against a database", () => {
       await expect(decideShop(admin, { shopId: waiting.id, decision: "approve" })).rejects.toThrow("FORBIDDEN");
       await decideShop(owner, { shopId: waiting.id, decision: "approve" });
       expect((await shopOf(id))!.status).toBe("approved");
+    });
+  });
+
+  describe("the person's account", () => {
+    const buyer = async (phone: string, shopId?: string) => {
+      const id = String((await User.create({ name: "Sunil", phone, phoneVerified: true, roles: ["customer"] }))._id);
+      if (shopId) await WholesaleShop.updateOne({ _id: shopId }, { $set: { people: [id] } });
+      return id;
+    };
+    it("can't be deleted while the shop owes or waits for goods, and takes nothing else with it", async () => {
+      const pens = await item();
+      const sai = await shop({}, { limit: 100000 });
+      const sunil = await buyer("9811100011", sai);
+      await bill(counter, { shopId: sai, lines: [line(pens, 1, 10000)], paid: [], totalPaise: 10000 });
+      expect(await deleteBlocker(sunil)).toMatch(/khata isn’t clear/);
+      await addEntry(owner, { shopId: sai, requestId: uuid(), kind: "payment", method: "cash", amountPaise: 10000 });
+      const order = await addOrder(counter, { requestId: uuid(), shopId: sai, lines: [{ itemId: pens, quantity: 1 }] });
+      expect(await deleteBlocker(sunil)).toMatch(/isn’t finished yet/);
+      await WholesaleOrder.updateOne({ _id: order.id }, { status: "cancelled" });
+      await deleteAccount(sunil);
+      // the shop, its bill and its khata stay for the books; the person is gone from it
+      expect((await shopById(sai))!.people).toEqual([]);
+      expect(await WholesaleBill.countDocuments({ shopId: sai })).toBe(1);
+      expect(await WholesaleKhata.countDocuments({ shopId: sai })).toBeGreaterThan(0);
+    });
+    it("takes a shop that never bought anything with it, and the number on its invitations", async () => {
+      const sai = await shop();
+      const sunil = await buyer("9811100012", sai);
+      await makeInvite(owner, { phone: "9811100019" });
+      await WholesaleInvite.updateOne({}, { usedBy: sunil, open: false });
+      await deleteAccount(sunil);
+      expect(await WholesaleShop.countDocuments()).toBe(0);
+      expect((await WholesaleInvite.findOne())!.phone).toBeUndefined();
+    });
+    it("moves the shop when two accounts become one, unless both buy for a shop", async () => {
+      const sai = await shop();
+      const google = String((await User.create({ name: "Sunil G", email: "sunil@example.test", roles: ["customer"] }))._id);
+      await mongoose.connection.collection("authAccounts").insertOne({ userId: new mongoose.Types.ObjectId(google), providerId: "google", accountId: "g-1" });
+      await WholesaleShop.updateOne({ _id: sai }, { $set: { people: [google] } });
+      const om = await shop({ name: "Om Stores", phones: "9811100022", town: "Roha" });
+      const sunil = await buyer("9811100013", om);
+      await expect(absorbGoogleAccount(google, sunil)).rejects.toThrow(/Both accounts buy/);
+      await WholesaleShop.updateOne({ _id: om }, { $set: { people: [] } });
+      await absorbGoogleAccount(google, sunil);
+      expect((await shopById(sai))!.people.map(String)).toEqual([sunil]);
+    });
+    it("is named in the audit log with the wholesale records it touched", async () => {
+      const sai = await shop();
+      expect((await auditRecords([sai])).get(sai)).toEqual({ kind: "Wholesale shop", name: "Sai Stationery", href: `/admin/wholesale/shops/${sai}` });
+      expect((await auditSearch("sai stat")).targets).toEqual([sai]);
     });
   });
 

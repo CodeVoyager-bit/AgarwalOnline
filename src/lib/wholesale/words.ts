@@ -20,7 +20,8 @@ export const UNIT_VALUES = UNITS.map((unit) => unit.value) as [Unit, ...Unit[]];
 const unitOf = (value: string) => UNITS.find((unit) => unit.value === value) ?? UNITS[0];
 export const unitCode = (value: string) => unitOf(value).code;
 /** "piece", "box of 10" */
-export const unitWords = (unit: string, note?: string | null) => (note ? `${unitOf(unit).one} ${note}` : unitOf(unit).one);
+/** "box of 10", however the note was typed: "10" or "of 10". */
+export const unitWords = (unit: string, note?: string | null) => (note ? `${unitOf(unit).one} of ${note.replace(/^of\s+/i, "")}` : unitOf(unit).one);
 /** "24 pieces", "1 box" */
 export const countWords = (quantity: number, unit: string) => `${quantity} ${quantity === 1 ? unitOf(unit).one : unitOf(unit).many}`;
 

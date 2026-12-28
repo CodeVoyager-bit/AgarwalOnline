@@ -1,3 +1,4 @@
+import { newId } from "../new-id";
 import { formatPrice } from "../display";
 import type { Item } from "./items";
 import type { ShopRow } from "./shops";
@@ -64,7 +65,7 @@ export type CounterDraft = {
   waiting?: { input: Record<string, unknown>; tries: number };
 };
 export const newDraft = (more: Partial<CounterDraft> = {}): CounterDraft => ({
-  requestId: crypto.randomUUID(),
+  requestId: newId(),
   source: "",
   shopId: null,
   buyer: { name: "", phone: "", address: "", gstin: "" },
