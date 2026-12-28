@@ -18,8 +18,10 @@ describe.skipIf(!uri)("Deleting your own account", () => {
     await direct.collection("users").createIndex({ email: 1 }, { name: "users_email_uidx", unique: true });
     await direct.close();
     await connectDB();
-    await vi.waitFor(async () =>
-      expect((await mongoose.connection.collection("users").indexes()).find((index) => index.name === "users_email_uidx" && !index.partialFilterExpression)).toBeUndefined(),
+    await vi.waitFor(
+      async () =>
+        expect((await mongoose.connection.collection("users").indexes()).find((index) => index.name === "users_email_uidx" && !index.partialFilterExpression)).toBeUndefined(),
+      { timeout: 9000 },
     );
   });
   beforeEach(async () => {

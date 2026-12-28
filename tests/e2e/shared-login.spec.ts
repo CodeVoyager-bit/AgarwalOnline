@@ -62,12 +62,17 @@ async function asBefore(context: BrowserContext) {
 
 test("signing in or out on one address counts on all of them", async ({ page, context }) => {
   await signIn(page, SHOP, ASHA);
-  for (const site of [SHOP, WHOLESALE, TALLY]) expect(await whoOn(page, site), site).toBe(ASHA.name);
+  for (const site of [SHOP, WHOLESALE]) expect(await whoOn(page, site), site).toBe(ASHA.name);
+  // Tally knows who it is and still lets in only people an owner has added
+  await page.goto(TALLY);
+  await expect(page).toHaveURL(`${TALLY}/forbidden`);
   expect((await cookie(context, "ags_login")).map(({ domain, httpOnly, sameSite, path }) => ({ domain, httpOnly, sameSite, path }))).toEqual([
     { domain: ".agarwal.test", httpOnly: true, sameSite: "Lax", path: "/" },
   ]);
   await signOut(page, WHOLESALE);
-  for (const site of [SHOP, WHOLESALE, TALLY]) expect(await whoOn(page, site), site).toBe("nobody");
+  for (const site of [SHOP, WHOLESALE]) expect(await whoOn(page, site), site).toBe("nobody");
+  await page.goto(TALLY);
+  await expect(page).toHaveURL(`${TALLY}/login`);
   await signIn(page, WHOLESALE, BINA);
   for (const site of [SHOP, WHOLESALE]) expect(await whoOn(page, site), site).toBe(BINA.name);
   await signOut(page, SHOP);
