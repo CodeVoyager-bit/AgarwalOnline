@@ -43,6 +43,23 @@ export type InvoiceOrder = {
 export type LineFacts = { mrpPaise?: number; hsnCode?: string; gstRatePercent?: number; nameMr?: string };
 /** Where a customer can pay the shop, as filled in under Customize → School quotations. */
 export type PaymentDetails = { accountName?: string; bankName?: string; accountNumber?: string; ifsc?: string; upiId?: string };
+/**
+ * What a wholesale bill or return says differently (src/lib/wholesale/paper.ts). Without it a bill is an
+ * order's, exactly as before.
+ */
+export type TradeBill = {
+  /** "Credit note" for goods that came back, "Cash/credit memo" where udhaar is given without a GSTIN. */
+  heading?: string;
+  numberLabel?: string;
+  /** Across the top of a paper that isn't a bill: a test, or a cancelled one. */
+  banner?: string;
+  /** Each line's quantity with its unit: "24 pcs". */
+  quantities: string[];
+  /** "Cash ₹500.00, udhaar ₹700.00" */
+  payment: string;
+  /** Added or taken off to reach whole rupees. */
+  roundPaise: number;
+};
 export type Seller = { legalName: string; address?: string; phone?: string; email?: string; gstin?: string };
 
 /**
@@ -163,6 +180,7 @@ export function renderInvoice({
   composition = false,
   extraNotes = [],
   bar = null,
+  trade,
 }: {
   order: InvoiceOrder;
   /** The shop as the bill was issued (kept on the order at delivery), or as it is now. */
@@ -193,7 +211,9 @@ export function renderInvoice({
   extraNotes?: string[];
   /** Print bill and Share PDF on WhatsApp at the top; none on a PDF or a thumbnail. */
   bar?: BillBar | null;
+  trade?: TradeBill;
 }) {
+  const heading = (kind: BillKind) => trade?.heading ?? HEADINGS[kind];
   const cash = order.paymentMethod === "cod";
   const factOf = (line: InvoiceLine) => factsOf(line, facts);
   const rates = order.items.map((line) => factOf(line).gstRatePercent ?? null);
@@ -206,7 +226,8 @@ export function renderInvoice({
         order.deliveryPaise,
       )
     : null;
-  const saved = (order.merchandiseSavingsPaise ?? 0) + (order.promotionDiscountPaise ?? 0);
+  // a wholesale rate isn't a saving on an order
+  const saved = trade ? 0 : (order.merchandiseSavingsPaise ?? 0) + (order.promotionDiscountPaise ?? 0);
   const missingNames = staffView && tax?.missing.length ? tax.missing.map((index) => order.items[index].name) : [];
   // under the totals: what changed since the order was placed, and how delivery was taxed
   const noteTexts = [
@@ -239,7 +260,8 @@ export function renderInvoice({
     return renderBoxed({
       theme,
       kind,
-      heading: HEADINGS[kind],
+      heading: heading(kind),
+      trade,
       taxed,
       seller,
       shopNameMr: bill.shopNameMr,
@@ -254,7 +276,7 @@ export function renderInvoice({
         line: [order.address.line, [order.address.areaName, order.address.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "),
         phone: bill.showCustomerPhone ? order.address.phone : undefined,
       },
-      payment: bill.showPayment && kind !== "estimate" ? paymentLabel(order) : null,
+      payment: trade ? trade.payment : bill.showPayment && kind !== "estimate" ? paymentLabel(order) : null,
       lines: order.items.map((line, index) => {
         const { mrpPaise, hsnCode, nameMr } = factOf(line);
         // the printed price before the shop's own discount: the MRP when it is higher
@@ -264,6 +286,8 @@ export function renderInvoice({
           nameMr,
           label: line.label,
           quantity: line.quantity,
+          quantityWords: trade?.quantities[index],
+          mrpPaise,
           pricePaise: line.pricePaise,
           listPaise,
           discountPaise: (listPaise - line.pricePaise) * line.quantity,
@@ -311,11 +335,11 @@ export function renderInvoice({
     .join(" · ");
   const logo = bill.showLogo ? `<img class="logo" src="${escape(origin)}/icons/icon-192.png" alt="">` : "";
   const doc = [
-    `<strong>${HEADINGS[kind]}</strong>`,
+    `<strong>${escape(heading(kind))}</strong>`,
     taxed ? '<span class="tag">Original for recipient</span>' : "",
-    `<span>${kind === "estimate" ? "Estimate no." : "Bill no."} ${escape(number)}</span>`,
+    `<span>${kind === "estimate" ? "Estimate no." : escape(trade?.numberLabel ?? "Bill no.")} ${escape(number)}</span>`,
     `<span>Date ${escape(dateOnly(date))}</span>`,
-    `<span class="muted">Order ${escape(order.number)}</span>`,
+    order.number ? `<span class="muted">Order ${escape(order.number)}</span>` : "",
     kind === "estimate" && order.deliveryDate ? `<span>Valid until ${escape(dateOnly(order.deliveryDate))}</span>` : "",
   ].join("");
 
@@ -338,8 +362,8 @@ export function renderInvoice({
   const facts1 = [
     taxed ? `Place of supply: ${escape(stateName)}` : "",
     taxed ? "Reverse charge: No" : "",
-    bill.showPayment && kind !== "estimate" ? escape(paymentLabel(order)) : "",
-    `Ordered ${escape(formatIst(order.createdAt))}`,
+    trade ? escape(trade.payment) : bill.showPayment && kind !== "estimate" ? escape(paymentLabel(order)) : "",
+    trade ? "" : `Ordered ${escape(formatIst(order.createdAt))}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -363,7 +387,7 @@ export function renderInvoice({
       return [
         `<tr><td>${escape(line.name)}<small>${escape(line.label)}</small>${notes}</td>`,
         taxed ? `<td class="wide">${escape(hsnCode || "–")}</td>` : "",
-        `<td>${line.quantity}</td>`,
+        `<td>${trade ? escape(trade.quantities[index]) : line.quantity}</td>`,
         bill.showMrp ? `<td class="wide">${mrpPaise ? money(mrpPaise) : "–"}</td>` : "",
         `<td class="wide">${money(line.pricePaise)}</td>`,
         taxed && row ? `<td class="wide">${money(row.taxable)}</td><td>${row.rate == null ? "–" : `${row.rate}%`}</td>` : "",
@@ -378,7 +402,11 @@ export function renderInvoice({
     order.promotionDiscountPaise
       ? `<p><span>Discount${offerName ? ` (${escape(offerName)})` : ""}</span><strong>−${money(order.promotionDiscountPaise)}</strong></p>`
       : "",
-    `<p><span>Delivery</span><strong>${order.deliveryPaise ? money(order.deliveryPaise) : "Free"}</strong></p>`,
+    trade
+      ? trade.roundPaise
+        ? `<p><span>Round off</span><strong>${trade.roundPaise < 0 ? "−" : "+"}${money(Math.abs(trade.roundPaise))}</strong></p>`
+        : ""
+      : `<p><span>Delivery</span><strong>${order.deliveryPaise ? money(order.deliveryPaise) : "Free"}</strong></p>`,
     `<p class="grand"><span>${kind === "estimate" ? "Estimated total" : "Total"}</span><span>${money(order.totalPaise)}</span></p>`,
   ].join("");
   const gstTable = tax
@@ -413,6 +441,7 @@ export function renderInvoice({
     missingRates,
     billBar(bar, accent),
     kind === "estimate" ? '<p class="estimate">Estimate – not a bill / not a tax invoice</p>' : "",
+    trade?.banner ? `<p class="estimate">${escape(trade.banner)}</p>` : "",
     replaces ? `<p class="revised">Revised bill: replaces bill no. ${escape(replaces)}</p>` : "",
     `<header><div class="shop">${logo}<div><h1>${escape(seller.legalName)}</h1>${shopLine ? `<span class="muted">${escape(shopLine)}</span>` : ""}</div></div><div class="doc">${doc}</div></header>`,
     `<div class="parties"><div><h2>Bill to</h2>${billTo}</div><div><h2>Ship to</h2>${shipTo}</div></div>`,
@@ -433,5 +462,5 @@ export function renderInvoice({
       : "",
     bill.footerNote ? `<p class="muted foot">${escape(bill.footerNote)}</p>` : "",
   ];
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(HEADINGS[kind])} ${escape(number)}</title><style>${style}</style></head><body>${parts.join("")}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(heading(kind))} ${escape(number)}</title><style>${style}</style></head><body>${parts.join("")}</body></html>`;
 }

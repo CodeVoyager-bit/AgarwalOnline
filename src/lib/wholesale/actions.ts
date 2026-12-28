@@ -1,13 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { currentUser } from "../auth/session";
 import type { MutationState } from "../commerce/actions";
 import { formWithPaise } from "../display";
 import { storeEvidence } from "../evidence/service";
-import { plainMessage } from "../form-errors";
-import { log } from "../logger";
 import { addPerson, decideShop, removePerson, saveShop, saveShopRate, saveTerms } from "./shops";
 import { clearTestData, keepItems } from "./clear";
 import { copyItems } from "./copy";
@@ -17,23 +14,12 @@ import { cancelBill, clearWrong, makeReturn, markWrong, billLinkCode } from "./b
 import { addOrder, agreeOrder, answerOrder, cancelOrder } from "./orders";
 import { applySheet, previewSheet, type SheetRow } from "./sheets";
 import { cancelInvite, inviteAgain, makeInvite } from "./invites";
-import { note, Plain, worker } from "./staff";
+import { note, sayWhy, worker } from "./staff";
 
 /*
  * What the staff pages' forms and buttons call. Who may do each thing is checked again by the service it calls;
  * these only read the form, and turn a problem into words.
  */
-const SAYS = /^(Choose a photo|Photographs must|Use a JPG|Image storage|Too many)/;
-function say(error: unknown) {
-  if (error instanceof z.ZodError) return plainMessage(error);
-  if (error instanceof Plain) return error.message;
-  const message = error instanceof Error ? error.message : "";
-  if (message === "UNAUTHENTICATED") return "Please sign in again to continue.";
-  if (message === "FORBIDDEN") return "Your account can’t do this. Ask an owner.";
-  if (SAYS.test(message)) return message;
-  log("error", "wholesale.unexpected-error", { error });
-  return "Unable to save. Please try again.";
-}
 async function me() {
   const user = await currentUser();
   if (!user) throw Error("UNAUTHENTICATED");
@@ -49,7 +35,7 @@ async function act(work: (actorId: string) => Promise<string>): Promise<Mutation
     fresh();
     return { success };
   } catch (error) {
-    return { error: say(error) };
+    return { error: sayWhy(error) };
   }
 }
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
@@ -110,7 +96,7 @@ export async function previewSheetAction(input: { kind: string; text: string }):
   try {
     return { rows: await previewSheet(await me(), input) };
   } catch (error) {
-    return { error: say(error) };
+    return { error: sayWhy(error) };
   }
 }
 export async function applySheetAction(input: { kind: string; text: string }): Promise<MutationState> {

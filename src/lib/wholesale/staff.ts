@@ -3,10 +3,25 @@ import { z } from "zod";
 import { connectDB } from "../db/connect";
 import { AuditLog, User } from "../db/models";
 import { assertPermission, hasPermission, type Role } from "../auth/permissions";
+import { plainMessage } from "../form-errors";
+import { log } from "../logger";
 import { wholesaleMode } from "./switches";
 
 /** A message meant for the person using the page. Anything else that goes wrong is logged and said in general words. */
 export class Plain extends Error {}
+
+const SAYS = /^(Choose a photo|Photographs must|Use a JPG|Image storage|Too many)/;
+/** What went wrong, in words for the page. */
+export function sayWhy(error: unknown) {
+  if (error instanceof z.ZodError) return plainMessage(error);
+  if (error instanceof Plain) return error.message;
+  const message = error instanceof Error ? error.message : "";
+  if (message === "UNAUTHENTICATED") return "Please sign in again to continue.";
+  if (message === "FORBIDDEN") return "Your account can’t do this. Ask an owner.";
+  if (SAYS.test(message)) return message;
+  log("error", "wholesale.unexpected-error", { error });
+  return "Unable to save. Please try again.";
+}
 
 export const recordId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid record.");
 export const isId = (value: unknown): value is string => recordId.safeParse(value).success;

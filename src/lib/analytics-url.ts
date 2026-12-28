@@ -4,7 +4,7 @@
  */
 
 /** Pages whose last part is someone's secret link: shared lists, family invites, school joins, quotations, bills. */
-const SECRET_AFTER = ["/family/", "/lists/", "/school/join/", "/q/", "/b/"];
+const SECRET_AFTER = ["/family/", "/lists/", "/school/join/", "/q/", "/b/", "/wb/", "/invite/"];
 /** Query values worth seeing in reports (searches, filters, campaign tags); the rest are dropped. */
 const KEEP = /^(q|category|sort|pick|lang|utm_(source|medium|campaign|term|content))$/;
 

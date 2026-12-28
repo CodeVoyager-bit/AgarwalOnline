@@ -1,4 +1,4 @@
-import type { BillKind, PaymentDetails, Seller } from "./invoice";
+import type { BillKind, PaymentDetails, Seller, TradeBill } from "./invoice";
 import { amount, escape, money } from "./format";
 
 /*
@@ -68,6 +68,9 @@ export type BoxedLine = {
   nameMr?: string;
   label: string;
   quantity: number;
+  /** A wholesale line: "24 pcs", and its MRP beside the rate. */
+  quantityWords?: string;
+  mrpPaise?: number;
   pricePaise: number;
   /** The printed price before the shop's own discount: the MRP when it is higher, else the price. */
   listPaise: number;
@@ -82,6 +85,7 @@ export type BoxedBill = {
   theme: BoxedTheme;
   kind: BillKind;
   heading: string;
+  trade?: TradeBill;
   taxed: boolean;
   seller: Seller;
   shopNameMr: string;
@@ -145,9 +149,14 @@ export function renderBoxed(bill: BoxedBill) {
       ].join(""),
   };
   const sr: Column = { label: "Sr.", width: 0, cell: (_, index) => String(index + 1) };
-  const qty: Column = { label: "Qty", width: 0, numeric: true, cell: (line) => String(line.quantity) };
-  const list: Column = { label: "List price", width: 0, numeric: true, wide: true, cell: (line) => amount(line.listPaise) };
-  const disc: Column = { label: "Disc.", width: 0, numeric: true, wide: true, cell: (line) => amount(line.discountPaise) };
+  const qty: Column = { label: "Qty", width: 0, numeric: true, cell: (line) => (line.quantityWords ? escape(line.quantityWords) : String(line.quantity)) };
+  // a shop compares its rate with the MRP; a shopper, the price before our discount
+  const list: Column = bill.trade
+    ? { label: "MRP", width: 0, numeric: true, wide: true, cell: (line) => (line.mrpPaise ? amount(line.mrpPaise) : "–") }
+    : { label: "List price", width: 0, numeric: true, wide: true, cell: (line) => amount(line.listPaise) };
+  const disc: Column = bill.trade
+    ? { label: "Rate", width: 0, numeric: true, cell: (line) => amount(line.pricePaise) }
+    : { label: "Disc.", width: 0, numeric: true, wide: true, cell: (line) => amount(line.discountPaise) };
   const total: Column = { label: "Amount (₹)", width: 0, numeric: true, cell: (line) => amount(line.amountPaise) };
   const columns: Column[] = estimate
     ? [
@@ -225,7 +234,7 @@ export function renderBoxed(bill: BoxedBill) {
   }${bill.taxed ? `<div>State: ${escape(bill.stateName)}</div>` : ""}${bill.shipTo.line ? `<div>${escape(bill.shipTo.line)}</div>` : ""}${
     bill.shipTo.phone ? `<div>Phone ${escape(bill.shipTo.phone)}</div>` : ""
   }</div><div class="kv">${[
-    kv(estimate ? "Estimate no." : "Bill no.", bill.number),
+    kv(estimate ? "Estimate no." : (bill.trade?.numberLabel ?? "Bill no."), bill.number),
     kv("Date", bill.date),
     kv("Valid until", bill.validUntil),
     kv("Order", bill.orderNumber),
@@ -239,7 +248,11 @@ export function renderBoxed(bill: BoxedBill) {
   const breakdown = [
     `Items ${money(t.items)}`,
     t.offer ? `Offer${t.offerName ? ` (${t.offerName})` : ""} −${money(t.offer)}` : "",
-    `Delivery ${t.delivery ? money(t.delivery) : "free"}`,
+    bill.trade
+      ? bill.trade.roundPaise
+        ? `Round off ${bill.trade.roundPaise < 0 ? "−" : "+"}${money(Math.abs(bill.trade.roundPaise))}`
+        : ""
+      : `Delivery ${t.delivery ? money(t.delivery) : "free"}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -298,7 +311,11 @@ export function renderBoxed(bill: BoxedBill) {
   const strip = `<div class="strip"><span>${bill.taxed ? say("Original for recipient") : ""}</span><strong>${
     two && MARATHI[bill.heading] ? `<span lang="mr">${escape(MARATHI[bill.heading])}</span> · ` : ""
   }${escape(bill.heading.toUpperCase())}</strong><span></span></div>`;
-  const banner = estimate ? '<div class="est">Estimate · not a bill / not a tax invoice</div>' : "";
+  const banner = estimate
+    ? '<div class="est">Estimate · not a bill / not a tax invoice</div>'
+    : bill.trade?.banner
+      ? `<div class="est">${escape(bill.trade.banner)}</div>`
+      : "";
 
   const pageSize = a4 ? "A4" : "A5";
   const margin = a4 ? 10 : 7;
