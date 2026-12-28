@@ -87,6 +87,7 @@ const LABELS: Record<string, string> = {
   "wholesale.item.delete": "Deleted a wholesale item",
   "wholesale.item.copy": "Copied items from Agarwal Online to wholesale",
   "wholesale.item.import": "Brought in wholesale items from Excel",
+  "wholesale.shop.import": "Brought in wholesale shops from Excel",
   "wholesale.item.keep": "Kept test items as real ones",
   "wholesale.rate.raise": "Raised shops’ own rates along with the normal rate",
   "wholesale.rate.keep": "Kept a bill’s rate for a shop",

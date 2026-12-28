@@ -25,6 +25,8 @@ export type Shop = {
   pin?: string;
   gstin?: string;
   photoId?: string;
+  /** An account that asked to buy for this shop. */
+  asking?: string;
   status: ShopState;
   reason?: string;
   creditLimitPaise: number;
@@ -35,11 +37,12 @@ export type Shop = {
   test: boolean;
   createdAt: Date;
 };
-export type ShopDoc = Omit<Shop, "id" | "people" | "phones" | "photoId" | "allowNext" | "test"> & {
+export type ShopDoc = Omit<Shop, "id" | "people" | "phones" | "photoId" | "asking" | "allowNext" | "test"> & {
   _id: unknown;
   phones?: string[];
   people?: unknown[];
   photoId?: unknown;
+  asking?: unknown;
   allowNext?: boolean;
   test?: boolean;
 };
@@ -55,6 +58,7 @@ export const toShop = (doc: ShopDoc): Shop => ({
   pin: doc.pin,
   gstin: doc.gstin,
   photoId: doc.photoId ? String(doc.photoId) : undefined,
+  asking: doc.asking ? String(doc.asking) : undefined,
   status: doc.status,
   reason: doc.reason,
   creditLimitPaise: doc.creditLimitPaise ?? 0,
@@ -270,7 +274,7 @@ export async function addPerson(actorId: string, input: unknown) {
   if (!user) throw new Plain("Nobody has an account with that number yet. Send them an invitation instead.");
   if (hasPermission(user.roles, "wholesale:bill")) throw new Plain(`${user.name} works here, so they already see wholesale.`);
   try {
-    const shop = await WholesaleShop.findOneAndUpdate({ _id: shopId }, { $addToSet: { people: user._id } }).select("name");
+    const shop = await WholesaleShop.findOneAndUpdate({ _id: shopId }, { $addToSet: { people: user._id }, $unset: { asking: "" } }).select("name");
     if (!shop) throw new Plain("That shop isn’t in the list any more.");
     await note(actor.id, "shop.person-add", shopId, { shop: shop.name, person: user.name });
     await tellShop({ people: [user._id] }, { title: "You can buy wholesale now", body: `You can order for ${shop.name} at wholesale rates.`, href: "/wholesale" });

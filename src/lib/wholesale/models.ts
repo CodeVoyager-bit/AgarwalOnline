@@ -61,6 +61,8 @@ const shopSchema = new Schema(
     phones: { type: [String], default: undefined },
     /** The accounts that may sign in for it. One account buys for one shop. */
     people: { type: [Schema.Types.ObjectId], default: undefined },
+    /** Someone with this shop's own number who asked to buy for it, until an owner says yes. */
+    asking: ref("User"),
     address: { type: String, trim: true, maxlength: 300 },
     town: { type: String, trim: true, maxlength: 60 },
     pin: String,
